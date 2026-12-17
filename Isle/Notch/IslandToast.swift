@@ -150,10 +150,9 @@ extension IslandToast {
     }
 
     /// A name plus a suffix, trimmed so the pair fits the island's budget.
-    /// Names are written by their owners — a device is genuinely called
-    /// "Matthew's AirPods Pro Max (2nd generation)", a meeting "Weekly sync
-    /// with the platform team (optional)" — and the suffix is the part that
-    /// must survive, so the name yields to it.
+    /// Names are written by their owners — a meeting is genuinely called
+    /// "Weekly sync with the platform team (optional)" — and the suffix is the
+    /// part that must survive, so the name yields to it.
     ///
     /// Trimmed by measured width rather than character count — a name in wide
     /// glyphs and one in narrow glyphs don't fit the same number of them.

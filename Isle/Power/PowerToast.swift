@@ -91,12 +91,26 @@ extension IslandToast {
         IslandToast(
             kind: .device(address: battery.address),
             glyph: battery.glyph,
-            // The device's own name, trimmed to keep the island sane — some
-            // are genuinely called "Matthew's AirPods Pro Max (2nd gen)".
-            text: name(battery.name, beside: " · \(battery.percent)%"),
-            tint: battery.percent <= PeripheralBattery.lowThreshold ? warn : neutral,
+            // Glyph left, level right — no name. Owners' names run long
+            // ("Matthew's AirPods Pro Max (2nd gen)") and even trimmed they
+            // stretched the island into a banner for a four-second glance.
+            // The glyph already says what kind of device it is, and a toast
+            // lands on connect, so which one is rarely in doubt.
+            text: "\(battery.percent)%",
+            tint: deviceTint(for: battery.percent),
             gate: .deviceBattery
         )
+    }
+
+    /// The level carries the colour, since it's the only word left: green when
+    /// there's nothing to do, orange at the low threshold, red once it's the
+    /// same "do something" level the Mac's own low-battery toast turns red at.
+    private static func deviceTint(for percent: Int) -> Color {
+        switch percent {
+        case ...10: return alarm
+        case ...PeripheralBattery.lowThreshold: return warn
+        default: return charge
+        }
     }
 
     // MARK: - Formatting
