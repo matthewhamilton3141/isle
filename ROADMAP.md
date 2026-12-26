@@ -2940,6 +2940,20 @@ edge; the flare is only in the clip (`IslandGlassOutline`).
 **Not verified:** two displays, and dropping it on a floating main island. **To decide:** whether Claude, Pomodoro and Agenda
 can be torn off too, and what tells people a tile can be dragged.
 
+## 2.0 — Swiping between desktops · built (`feature/island-stays-put`), swipe not yet confirmed by hand
+
+The island is added to a space of its own above the desktops and full-screen
+apps (`IslandLift`, private window server calls), so a swipe between them
+should leave it where it is: open or closed, on the notch or floating, on any
+background.
+
+- **Stands down** for a drag, a menu and the lock screen.
+- **The blink on opening:** an earlier build moved the island between spaces as
+  it opened, and it was missing for one frame in 16 of 22 opens. It's now added
+  to the space and left there: 0 of 22.
+- **Costs:** an open panel sits above other apps' menus.
+- Tests: `scripts/test-lift.sh`.
+
 ## Parked — pending research
 
 ### Scheduled Prompts

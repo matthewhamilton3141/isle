@@ -111,7 +111,10 @@ struct ShelfExpandedView: View {
                 )
                 .onTapGesture { toggle(item) }
                 .hoverGrow()
-                .onDrag { NSItemProvider(object: item.url as NSURL) }
+                .onDrag {
+                    IslandLift.shared.ownDragBegan()
+                    return NSItemProvider(object: item.url as NSURL)
+                }
                 .contextMenu {
                     Button("Show in Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([item.url])
