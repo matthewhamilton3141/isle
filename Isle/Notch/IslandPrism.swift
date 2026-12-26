@@ -370,9 +370,10 @@ enum IslandPrism {
     /// the ellipse between the two. Further along than down, so it spreads
     /// along the top edge more than it hangs into the content. Tune here.
     /// Was 120 and 40; Matthew, 2026-11-13: "make the gradient from the
-    /// notch a little shorter".
-    static let spreadAcross: CGFloat = 90
-    static let spreadDown: CGFloat = 30
+    /// notch a little shorter"; 90 and 30 until 2026-12-25, when he asked
+    /// for it smaller again, "by like 5px".
+    static let spreadAcross: CGFloat = 85
+    static let spreadDown: CGFloat = 25
 
     /// The let-go's shape: the lightness rises from the housing's edge as
     /// `1 − (1 − t)^spreadEase`, steepest at the edge and flat where it

@@ -12,10 +12,9 @@
 //    Claude session** while Claude is one of the island's faces.
 //  - **Previous and next face are held only while the open island is in
 //    front of you** — the pointer is on it, or the open shortcut is holding
-//    it — on a face, with no field taking keys, and only toward a face that's
-//    there. So they can be ⌥← and ⌥→, which every text field moves a word
-//    with, and still move a word everywhere else and at the first or last
-//    face.
+//    it — on a face, with no field taking keys, and only with another
+//    face to go to. So they can be ⌥← and ⌥→, which every text field moves
+//    a word with, and still move a word everywhere else.
 //  - **Approve, Deny and the option keys are held only while a request is
 //    waiting on you** — on the session the island is showing, unanswered,
 //    with no field taking keys — and given back the moment it's answered,

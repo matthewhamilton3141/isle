@@ -3682,12 +3682,13 @@ final class NotchViewModel: ObservableObject {
     }
 
     /// The face `step` places from `tab` in grid order (-1 the previous, +1
-    /// the next), or nil past either end. What a swipe moves to.
+    /// the next), round from the last to the first and back. Nil only with
+    /// nowhere else to go. What a swipe moves to.
     func neighbor(of tab: IsleTab, step: Int) -> IsleTab? {
         let tabs = availableTabs
-        guard let index = tabs.firstIndex(of: tab) else { return nil }
-        let target = index + step
-        return tabs.indices.contains(target) ? tabs[target] : nil
+        guard tabs.count > 1, let index = tabs.firstIndex(of: tab) else { return nil }
+        let target = tabs[((index + step) % tabs.count + tabs.count) % tabs.count]
+        return target == tab ? nil : target
     }
 
     /// Claude is blocked on the user: an approval or a question, from the

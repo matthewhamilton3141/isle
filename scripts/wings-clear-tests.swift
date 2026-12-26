@@ -5,6 +5,7 @@
 //  or click it: every fixture, open on the notch, on its own face and on the
 //  session list. Read from the pixels: the panel is black there and has to
 //  stay black. (The + for a new session pushed the session chip under it.)
+//  And the faces go round: past the last is the first, and back.
 //
 //  The shipping NotchRootView in the real NotchWindow, invisible. Run with
 //  scripts/test-wings-clear.sh, which shares the fixtures out over a few
@@ -21,6 +22,24 @@ import AppKit
 }
 @MainActor func spin(_ seconds: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
 
+/// Swiping goes round the faces there are.
+@MainActor func loops() {
+    let settings = AppSettings(defaults: UserDefaults(suiteName: "isle.wingsclear.loops")!)
+    settings.mode = .both
+    let vm = NotchViewModel(settings: settings), tabs = vm.availableTabs
+    guard tabs.count > 1, let first = tabs.first, let last = tabs.last else { return check(false, "faces to go round", "\(tabs)") }
+    check(vm.neighbor(of: last, step: 1) == first, "past the last is the first")
+    check(vm.neighbor(of: first, step: -1) == last, "before the first is the last")
+    check(zip(tabs, tabs.dropFirst()).allSatisfy { vm.neighbor(of: $0, step: 1) == $1 && vm.neighbor(of: $1, step: -1) == $0 }, "and between them as ever")
+    settings.pomodoroEnabled = false; settings.showCalendarEvents = false; settings.showReminders = false
+    let two = vm.availableTabs
+    check(two.count == 2 && [-1, 1].allSatisfy { vm.neighbor(of: two[0], step: $0) == two[1] && vm.neighbor(of: two[1], step: $0) == two[0] },
+          "two faces: either way is the other", "\(two)")
+    settings.mode = .claude
+    let one = vm.availableTabs
+    check(one.count == 1 && vm.neighbor(of: one[0], step: 1) == nil && vm.neighbor(of: one[0], step: -1) == nil, "one face has nowhere to go", "\(one)")
+}
+
 @main struct Main {
     @MainActor static func main() {
         NSApplication.shared.setActivationPolicy(.prohibited)
@@ -32,6 +51,7 @@ import AppKit
         }
         let metrics = NotchMetrics(screen: screen), notch = metrics.notchSize
 
+        if shard == 0 { loops() }
         for (index, fixture) in ClaudePanelFixture.all.enumerated() where index % shards == shard {
             do {
                 let settings = AppSettings(defaults: UserDefaults(suiteName: "isle.wingsclear")!)
