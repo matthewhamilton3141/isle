@@ -17,7 +17,7 @@
 //    nearer face, or on to the neighbour after a flick in its direction;
 //    `.cancelled` always goes back. Nothing here waits for a quiet period —
 //    a gesture that never ends never settles.
-//  - Past the first or last face it rubber-bands, and always goes back.
+//  - With nowhere to go it rubber-bands, and always goes back.
 //  - Momentum that follows a horizontal gesture is swallowed, so one flick is
 //    one face and the coasting doesn't scroll whatever is underneath.
 //

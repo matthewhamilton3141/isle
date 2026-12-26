@@ -127,8 +127,8 @@ final class FacePager: ObservableObject {
         // from them.
         if tracker.isTracking { return true }
         if let current, current != face { reset() }
-        // At the first or last face: nothing that way. Taken all the same,
-        // so it doesn't reach whatever is under the island.
+        // The only face: nowhere to go. Taken all the same, so it doesn't
+        // reach whatever is under the island.
         guard content.neighbor(of: face, step: step) != nil else { return true }
 
         // Pressed again while the last landing is still on its way: carry on

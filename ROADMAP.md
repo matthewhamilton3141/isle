@@ -2995,6 +2995,11 @@ press Return. Second of three for 2.0.
 
 **Open:** replying to a background session (stop it, then `--resume`).
 
+## 2.0 — Faces go round · built (`feature/loop-faces`)
+
+A swipe (or ⌥← / ⌥→) past the last face goes to the first, and back. Prism's
+black round the camera reaches 5pt less, across and down.
+
 ## Parked — pending research
 
 ### Scheduled Prompts
