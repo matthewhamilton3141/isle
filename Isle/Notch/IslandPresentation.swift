@@ -107,6 +107,25 @@ final class IslandPresentation: ObservableObject {
     /// island: islands come and go with displays, it does not.
     private unowned let content: NotchViewModel
 
+    /// Which faces this island shows: all of them, or one torn off
+    /// (`IslandScope`). Its own for life: a face put back takes its island
+    /// down with it.
+    let scope: IslandScope
+
+    /// Where this island's open panel is: the shared choice, or the one
+    /// face it's for.
+    var place: NotchPlace { scope.face.map(NotchPlace.face) ?? content.expandedPlace }
+
+    /// Whether there's a Home here. A torn face has none to go to.
+    var showsHome: Bool { scope.isMain && content.showsHome }
+
+    /// Where Home drew each tile that can be torn off, in the hosting
+    /// view's top-left space. Not published: only a press reads it.
+    var tileFrames: [IsleTab: CGRect] = [:]
+
+    /// Where a held press is a control's own (`OwnPress.swift`).
+    let ownPresses = OwnPressAreas()
+
     /// This island's swipe between faces. Per island because a gesture
     /// happens on one screen; the face it lands on is the shared choice.
     let pager = FacePager()
@@ -150,9 +169,12 @@ final class IslandPresentation: ObservableObject {
     private var activityWatch: AnyCancellable?
     private var activityCheckQueued = false
 
-    init(content: NotchViewModel) {
+    init(content: NotchViewModel, scope: IslandScope = .main) {
         self.content = content
-        opensForActivity = content.autoExpandsForActivity
+        self.scope = scope
+        opensForActivity = scope.isMain && content.autoExpandsForActivity
+        // An alert is the main island's: a torn face never opens for one.
+        guard scope.isMain else { return }
         // Whatever the rule reads — the Claude state, a dismissal, the
         // settings, which the view model passes on — changes the view model.
         activityWatch = content.objectWillChange.sink { [weak self] _ in
@@ -175,7 +197,7 @@ final class IslandPresentation: ObservableObject {
     /// Takes in the alert rule as it is now. Internal for the tests, which
     /// can take it in without waiting a turn.
     func takeInActivity() {
-        let now = content.autoExpandsForActivity
+        let now = scope.isMain && content.autoExpandsForActivity
         guard now != opensForActivity else { return }
         if now {
             expand { opensForActivity = true }
@@ -230,7 +252,7 @@ final class IslandPresentation: ObservableObject {
     func notePointerInside() {
         guard isHeldOpen else { return }
         isHeldOpen = false
-        content.noteAlertVisited()
+        if scope.isMain { content.noteAlertVisited() }
     }
 
     /// A scroll event reached this island's window — which happens only with
@@ -239,7 +261,7 @@ final class IslandPresentation: ObservableObject {
     /// the views underneath shouldn't also see. A collapsed island pages
     /// nothing.
     func handleScroll(_ event: NSEvent) -> Bool {
-        guard state.isExpanded, !isDropTarget else { return false }
+        guard scope.isMain, state.isExpanded, !isDropTarget else { return false }
         return pager.handle(event, content: content)
     }
 
@@ -248,7 +270,7 @@ final class IslandPresentation: ObservableObject {
     /// other button goes on to the views. As with a swipe, a collapsed
     /// island pages nothing.
     func handleButton(_ event: NSEvent) -> Bool {
-        guard state.isExpanded, !isDropTarget,
+        guard scope.isMain, state.isExpanded, !isDropTarget,
               let step = FacePager.step(forButton: event.buttonNumber) else { return false }
         return pager.step(step, content: content, at: event.timestamp)
     }
@@ -275,14 +297,15 @@ final class IslandPresentation: ObservableObject {
             guard compactPanel == nil else { return }
             // Remember that this alert's panel was actually visited, so hovering
             // back off it can count as a dismiss.
-            content.noteAlertVisited()
+            if scope.isMain { content.noteAlertVisited() }
             guard !collapseLocked, !isHovering else { return }
             relaxProximity()
             beginOpen()
         } else {
             guard isHovering else { return }
             isHovering = false
-            content.noteHoveredAway()
+            // Leaving a torn face says nothing about an alert elsewhere.
+            if scope.isMain { content.noteHoveredAway() }
             collapseLocked = true
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.collapseLockDuration) { [weak self] in
                 self?.collapseLocked = false
@@ -361,7 +384,7 @@ final class IslandPresentation: ObservableObject {
     /// alert is live and the user allows dismissing; the glyph stays until the
     /// alert resolves.
     func dismissAlert() {
-        guard content.dismissAlert() else { return }
+        guard scope.isMain, content.dismissAlert() else { return }
         // The pointer is still over the (large) panel at click time, so drop the
         // hover explicitly or it'd stay open as a hover-expand. The hover region
         // shrinks to the collapsed island, which the pointer is now outside of.

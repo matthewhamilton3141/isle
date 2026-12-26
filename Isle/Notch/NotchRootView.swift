@@ -117,7 +117,7 @@ struct NotchRootView: View {
         guard let metrics = island.metrics else { return NotchMetrics.expandedSize }
         if state == .collapsed {
             // Off the notch: one capsule, as wide as what it holds.
-            if floating { return FloatingPillLayout.pill(for: viewModel).size }
+            if floating { return FloatingPillLayout.pill(for: viewModel, scope: island.scope).size }
             // Nothing active: collapse to exactly the physical cutout so the
             // island vanishes into the hardware notch. Hover still expands it
             // (the window keeps a hot margin around the notch), so it remains
@@ -176,11 +176,11 @@ struct NotchRootView: View {
     /// with no music still has a pulse. With neither, the resting streak
     /// in the plain spectrum.
     private var ribbonSubject: (motion: IslandPrism.Motion, stops: [IslandPrism.RGB]) {
-        let music = viewModel.hasMusicActivity
-        if !island.isDropTarget {
+        let music = island.scope.isMain ? viewModel.hasMusicActivity : viewModel.hasMusic
+        if !island.isDropTarget, island.scope.isMain {
             let kind = viewModel.claudeMarkerKind
             let motion = Self.ribbonMotion(for: kind)
-            let onClaude = viewModel.expandedPlace == .face(.claude)
+            let onClaude = island.place == .face(.claude)
             if motion != .rest, onClaude || (!music && viewModel.hasClaudeActivity) {
                 let design = MarkerStore.shared.design(for: kind)
                 // A status with a colour of its own is that colour; one
@@ -230,7 +230,8 @@ struct NotchRootView: View {
         // standard height, and goes again with the drag.
         if island.isDropTarget, viewModel.acceptsDrops { return NotchMetrics.expandedSize.height }
         let room = NotchMetrics.contentRoom(bandHeight: notchBandHeight)
-        guard let content = viewModel.faceContentHeight(room: room) else { return NotchMetrics.expandedSize.height }
+        guard let face = island.place.face,
+              let content = viewModel.faceContentHeight(of: face, room: room) else { return NotchMetrics.expandedSize.height }
         return NotchMetrics.panelHeight(contentHeight: content, bandHeight: notchBandHeight)
     }
 
@@ -263,7 +264,7 @@ struct NotchRootView: View {
         var expanded = NotchMetrics.expandedSize.width
         if floating {
             // Between the capsule as it is now and the panel less its flares.
-            collapsed = FloatingPillLayout.pill(for: viewModel).size.width
+            collapsed = FloatingPillLayout.pill(for: viewModel, scope: island.scope).size.width
             expanded = IslandFloat.openSize(docked: NotchMetrics.expandedSize, wallInset: IslandMotion.openCorners.top).width
         }
         if state.isExpanded, openSettled { return 1 }
@@ -457,7 +458,7 @@ struct NotchRootView: View {
             ZStack {
                 if glassLayer == .materialOnly {
                     EmptyView()
-                } else if state.isExpanded, viewModel.showsHome, !island.isDropTarget, let face = viewModel.expandedPlace.face {
+                } else if state.isExpanded, island.showsHome, !island.isDropTarget, let face = island.place.face {
                     NotchCrumb(face: face, attention: viewModel.needsYouElsewhere) {
                         viewModel.selectHome()
                     }
@@ -466,7 +467,7 @@ struct NotchRootView: View {
                     .padding(.trailing, Self.crumbInset + wallInset + sideLip)
                     .opacity(expandedContentOpacity)
                     .transition(.opacity)
-                } else if state.isExpanded, viewModel.expandedPlace == .home || !viewModel.showsHome, !island.isDropTarget {
+                } else if state.isExpanded, island.place == .home || !island.showsHome, !island.isDropTarget {
                     // On Home the same spot holds Settings — and on the one
                     // face of an island with no Home, which has no way home
                     // to sit there and would otherwise have no gear at all. Its right edge
@@ -480,7 +481,7 @@ struct NotchRootView: View {
                         .transition(.opacity)
                 }
             }
-            .animation(reduceMotion ? .easeInOut(duration: 0.28) : .tileMorph, value: viewModel.expandedPlace == .home)
+            .animation(reduceMotion ? .easeInOut(duration: 0.28) : .tileMorph, value: island.place == .home)
 
             // Off the notch, where the camera was: the grabber. The band's
             // middle is clear on every face — it was hardware — so nothing
@@ -507,6 +508,7 @@ struct NotchRootView: View {
             }
         }
         .environment(\.hoverTracker, glassLayer == .materialOnly ? nil : island.hover)
+        .environment(\.ownPressAreas, glassLayer == .materialOnly ? nil : island.ownPresses)
         // Off the notch and open, the roof: the header and everything under
         // it this much lower, in a panel that much taller
         // (`IslandFloat.openSize`).

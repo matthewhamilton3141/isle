@@ -12,7 +12,11 @@ trap 'rm -rf "$OUT"' EXIT
 cp $ROOT/scripts/island-placement-tests.swift $OUT/main.swift
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 xcrun swiftc -swift-version 5 -O -target arm64-apple-macos14.0 \
+  $ROOT/Isle/Notch/IsleTab.swift \
+  $ROOT/Isle/Notch/IslandScope.swift \
   $ROOT/Isle/Notch/IslandHold.swift \
+  $ROOT/Isle/Notch/ScrubDrag.swift \
+  $ROOT/Isle/Notch/HoverZone.swift \
   $ROOT/Isle/Notch/IslandPlacement.swift \
   $ROOT/Isle/Notch/DetachTraceGeometry.swift \
   $OUT/main.swift \

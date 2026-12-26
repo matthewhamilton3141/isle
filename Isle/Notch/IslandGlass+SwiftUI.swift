@@ -387,7 +387,14 @@ private struct IslandGlassMaterial: View {
 /// (Matthew, once the bar had gone: "theres this weird seem at the top").
 /// With the glass's top edge above the screen there is no rim to see: the
 /// fill is clipped to the real outline, and the window ends there too.
-private struct IslandGlassOutline: Shape {
+///
+/// The walls go straight up into it, without the flares at the outline's
+/// top corners. A lens bends what's behind it most round a corner that
+/// turns inward, and there it reached above the screen and drew the black
+/// it found as a crease in each top corner (Matthew, 24 Dec: "those like
+/// creases at the top left and top right"). The flares are still in the
+/// clip, and the shade over the glass still fills them.
+struct IslandGlassOutline: Shape {
     var shape: NotchShape
     var rise: CGFloat
 
@@ -401,12 +408,15 @@ private struct IslandGlassOutline: Shape {
         guard rise > 0 else { return shape.path(in: rect) }
         let body = CGRect(x: rect.minX, y: rect.minY + rise, width: rect.width, height: max(rect.height - rise, 0))
         let outline = shape.path(in: body)
-        // A strip from the top of the taller rect down into the outline,
-        // as wide as the outline is at its widest (its top edge, on the
-        // notch).
         let box = outline.boundingRect
         guard !box.isNull, !box.isEmpty else { return outline }
-        return outline.union(Path(CGRect(x: box.minX, y: rect.minY, width: box.width, height: rise + 1)))
+        // The outline between its walls, and a strip as wide from the top
+        // of the taller rect down into it, past where the walls begin.
+        let flare = min(max(shape.topCornerRadius - max(shape.crownRadius, 0), 0), min(box.width, box.height) / 2)
+        let walls = CGRect(x: box.minX + flare, y: rect.minY, width: box.width - 2 * flare, height: box.maxY - rect.minY)
+        guard walls.width > 0 else { return outline }
+        return outline.intersection(Path(walls))
+            .union(Path(CGRect(x: walls.minX, y: rect.minY, width: walls.width, height: rise + 1)))
     }
 }
 

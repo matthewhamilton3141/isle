@@ -87,6 +87,17 @@ final class IslandCarry {
 
     private var glide: IslandGlide?
 
+    /// A face has come off its tile under this press: the island it became,
+    /// which the rest of the press moves. This one's window goes on getting
+    /// the events, since it's where the button went down.
+    private var tornOff: IslandCarry?
+
+    /// This island is being moved by another's press (`tornOff`, there).
+    private var isAdopted = false
+
+    /// A torn island was carried to where letting go merges it.
+    private var overMerge = false
+
     /// The notch's black reaching for the island near it (`IslandBleed`),
     /// which follows the window wherever this moves it.
     let bleed: IslandBleedDriver
@@ -113,6 +124,24 @@ final class IslandCarry {
     /// Isle quits mid-move.
     var onPlaced: (IslandPlacement) -> Void = { _ in }
 
+    /// A point on the screen is on a control whose presses are its own,
+    /// however long they're held (`OwnPress.swift`).
+    var isOwnPress: (CGPoint) -> Bool = { _ in false }
+
+    /// The tile at a point on the screen whose face can be torn off.
+    var tearableTile: (CGPoint) -> IsleTab? = { _ in nil }
+
+    /// A tile's face came off, grabbed at the point: makes its island and
+    /// hands back its carry, or nil if it can't.
+    var onTear: (IsleTab, CGPoint) -> IslandCarry? = { _, _ in nil }
+
+    /// A torn island: whether letting go with the pointer, or its own top
+    /// centre, there puts the face back on the main island.
+    var merges: (_ pointer: CGPoint, _ top: CGPoint) -> Bool = { _, _ in false }
+
+    /// A torn island was let go where it merges, or sent home.
+    var onMerge: () -> Void = {}
+
     /// The window has stopped moving after being put down.
     var onArrived: () -> Void = {}
 
@@ -132,7 +161,11 @@ final class IslandCarry {
 
     /// The island is being carried, or is still gliding to where it was
     /// put: not the moment to re-place its window.
-    var isBusy: Bool { hold.phase == .carrying || glide != nil }
+    var isBusy: Bool { hold.phase == .carrying || isAdopted || glide != nil }
+
+    /// A face torn off here is still in the user's hand, so this window has
+    /// to go on hearing the drag wherever the pointer is.
+    var isTearing: Bool { tornOff != nil }
 
     // MARK: - Presses
 
@@ -189,9 +222,14 @@ final class IslandCarry {
               presentation.metrics != nil,
               drawnRect()?.insetBy(dx: -1, dy: -1).contains(point) == true,
               holdable,
-              !landsOnControl(event)
+              !landsOnControl(event),
+              !(presentation.state.isExpanded && isOwnPress(point))
         else { return nil }
-        switch (presentation.placement.isFloating, presentation.state.isExpanded) {
+        let floating = presentation.placement.isFloating
+        if presentation.state.isExpanded, let tab = tearableTile(point) {
+            return (.tear(tab, floating: floating), nil)
+        }
+        switch (floating, presentation.state.isExpanded) {
         case (false, true): return (.detach, nil)
         case (true, true):
             switch spot(at: point) {
@@ -283,15 +321,53 @@ final class IslandCarry {
                 presentation.detachTrace.retract()
             case .lifted(let point):
                 lift(grabbedAt: point)
+            case .torn(let tab, let point):
+                tornOff = onTear(tab, point)
+                tornOff?.adopt(at: point)
             case .carried(let point):
-                carry(to: point)
+                // A tile whose face couldn't come off moves nothing.
+                if let tornOff { tornOff.carry(to: point) } else { carry(to: point) }
             case .dropped(let point):
-                drop(at: point)
+                if let tornOff {
+                    self.tornOff = nil
+                    tornOff.release(at: point)
+                } else {
+                    drop(at: point)
+                }
             case .clicked:
                 if let click = pressClick { onClick(click) }
             }
         }
     }
+
+    /// This island is a face just torn off another, whose press moves it
+    /// from here: its capsule centred under the pointer, closed.
+    func adopt(at point: CGPoint) {
+        guard let metrics = presentation.metrics else { return }
+        isAdopted = true
+        let anchor = Self.anchor(for: point, grabbedBy: CGPoint(x: 0, y: IslandFloat.pillHeight / 2))
+        presentation.opening = .down
+        presentation.placement = .floating(anchor: anchor)
+        window.place(metrics.frame(for: .floating(anchor: anchor), opening: .down))
+        grabOffset = CGPoint(x: anchor.x - point.x, y: anchor.y - point.y)
+        pillWidth = presentation.scope.isMain ? nil : closedWidth()
+        topOffset = .zero
+        snapped = false
+        // It starts over the island it came off, and has to leave it before
+        // that will take it back.
+        snapArmed = false
+        overMerge = false
+        haptic(.lifted)
+    }
+
+    /// The press that tore this island off has ended.
+    private func release(at point: CGPoint) {
+        isAdopted = false
+        drop(at: point)
+    }
+
+    /// The closed capsule's width, for an island not drawn yet.
+    var closedWidth: () -> CGFloat? = { nil }
 
     /// The width at the top centre the line stops short of: the camera
     /// housing, while the island hangs from a real one.
@@ -321,7 +397,8 @@ final class IslandCarry {
         haptic(.lifted)
         // Before the placement changes, so the black on the island comes in
         // with the floating look, on its spring.
-        bleed.engage(fromNotch: !presentation.placement.isFloating)
+        // (Not a torn face: the notch it goes near isn't its own.)
+        if presentation.scope.isMain { bleed.engage(fromNotch: !presentation.placement.isFloating) }
         if !presentation.placement.isFloating {
             // Off the notch open, hanging from where it was.
             presentation.opening = .down
@@ -350,6 +427,20 @@ final class IslandCarry {
         guard let grabOffset, let metrics = presentation.metrics else { return }
         let bounds = metrics.placementBounds
         let wanted = Self.anchor(for: point, grabbedBy: grabOffset)
+
+        // A torn face isn't drawn on the notch before it's let go: the main
+        // island is there. A tap says letting go here puts it back.
+        if !presentation.scope.isMain {
+            let over = merges(point, top(of: wanted))
+            if !snapArmed {
+                if !over { snapArmed = true }
+            } else if over != overMerge {
+                overMerge = over
+                if over { haptic(.snapped) }
+            }
+            window.slide(to: metrics.frame(for: .floating(anchor: carried(wanted, in: bounds)), opening: presentation.opening))
+            return
+        }
 
         if snapped {
             // On the notch until it's carried clear of it.
@@ -387,12 +478,18 @@ final class IslandCarry {
             pillWidth = nil
             topOffset = .zero
             snapped = false
+            overMerge = false
         }
         guard let grabOffset, let bounds = presentation.metrics?.placementBounds else { return }
         let wanted = Self.anchor(for: point, grabbedBy: grabOffset)
+        if !presentation.scope.isMain, !snapArmed || merges(point, top(of: wanted)) {
+            bleed.release(drain: false)
+            onMerge()
+            return
+        }
         // Back on the notch if the notch has it, if it's let go within
         // reach of it, or if it was never carried clear in the first place.
-        if snapped || !snapArmed || bounds.captures(top(of: wanted)) {
+        if presentation.scope.isMain, snapped || !snapArmed || bounds.captures(top(of: wanted)) {
             settle(.docked)
         } else {
             // Put down away from the notch: the black lets go.
@@ -532,7 +629,7 @@ final class IslandCarry {
     /// another point of the capsule, which a relaunch would read as its
     /// middle.
     private func openForPlace(approach: IslandApproach?) {
-        guard presentation.placement.isFloating, !isOpen, hold.phase != .carrying, glide == nil,
+        guard presentation.placement.isFloating, !isOpen, hold.phase != .carrying, !isAdopted, glide == nil,
               let metrics = presentation.metrics, let anchor = presentation.placement.anchor,
               let width = drawnRect()?.width
         else { return }
@@ -556,6 +653,10 @@ final class IslandCarry {
         deadline = nil
         // A carry ends where the controller says, not where it was.
         _ = hold.abandon()
+        if let tornOff {
+            self.tornOff = nil
+            tornOff.release(at: pointer().location)
+        }
         grabOffset = nil
         snapped = false
         presentation.detachTrace.clear()
@@ -579,7 +680,11 @@ final class IslandCarry {
     /// Back onto the notch, from wherever it is. Nothing to do on the
     /// notch, or while it's in the user's hand.
     func returnToNotch() {
-        guard presentation.placement.isFloating, hold.phase != .carrying else { return }
+        guard presentation.placement.isFloating, hold.phase != .carrying, !isAdopted else { return }
+        guard presentation.scope.isMain else {
+            onMerge()
+            return
+        }
         // Home along the glide, the notch reaching for it on the way.
         bleed.engage(fromNotch: false)
         settle(.docked)

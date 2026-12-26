@@ -18,6 +18,9 @@
 //    drag can be a slider, a scrub or an item off the shelf — a short hold
 //    picks it up.
 //  - On a closed island off the notch, a plain press-and-drag moves it.
+//  - On a tile of Home whose face can go off on its own, a drag takes that
+//    face off as an island of its own (`IslandScope`); held still, it's
+//    the hold the rest of the panel has.
 //
 //  Let go early, or move more than `slop` during a hold, and the line runs
 //  back and nothing happens. A plain drag let go without moving is a click
@@ -46,6 +49,18 @@ struct IslandHold {
         /// Off the notch, closed, or open by its header or its edge: press
         /// and drag.
         case drag
+        /// Open, on a tile of Home whose face can go off on its own
+        /// (`IslandScope`): dragged out, the face comes off as an island of
+        /// its own. Held still instead, it's a `detach` (or, `floating`, a
+        /// `pickUp`) like anywhere else on the panel.
+        case tear(IsleTab, floating: Bool)
+
+        /// A press on a tile: straying past the slop isn't the end of it, as
+        /// it is for every other timed press.
+        var isTear: Bool {
+            if case .tear = self { return true }
+            return false
+        }
 
         /// How long nothing shows, and how long the line then runs. Nil for
         /// a plain drag, which isn't timed.
@@ -53,10 +68,10 @@ struct IslandHold {
             switch self {
             // A click is over well inside the grace, so it never sees the
             // line; the run is long enough to read as a decision.
-            case .detach: return (0.25, 1.1)
+            case .detach, .tear(_, floating: false): return (0.25, 1.1)
             // Already loose: only long enough to tell a hold from a click
             // on a control.
-            case .pickUp: return (0.2, 0.2)
+            case .pickUp, .tear(_, floating: true): return (0.2, 0.2)
             case .drag: return nil
             }
         }
@@ -65,6 +80,10 @@ struct IslandHold {
     /// How far the pointer may move during a hold, in points, before it's a
     /// drag of whatever is under it rather than a hold.
     static let slop: CGFloat = 4
+
+    /// How far a tile is dragged before its face comes off: far enough that
+    /// a click with a slip in it is still a click.
+    static let tearSlop: CGFloat = 14
 
     /// Timers land a hair either side of their deadline.
     private static let tolerance: TimeInterval = 0.01
@@ -101,6 +120,10 @@ struct IslandHold {
         /// The island comes loose (or is picked up), held at `at`.
         case lifted(at: CGPoint)
         case carried(to: CGPoint)
+        /// A tile was dragged clear of its place: its face comes off,
+        /// grabbed `at`. What follows (`carried`, `dropped`) is the new
+        /// island's, not this one's.
+        case torn(IsleTab, at: CGPoint)
         case dropped(at: CGPoint)
         /// A plain drag's press let go where it went down: a click, at the
         /// press. Still passed on to the views, as any click is.
@@ -123,8 +146,13 @@ struct IslandHold {
     /// even if the line has since run back.
     private var traced = false
 
+    /// A press on a tile has moved too far to be a hold and not yet far
+    /// enough to tear: nothing is timed any more, the drag still counts.
+    private var loose = false
+
     /// When `tick` next has something to decide. Nil when nothing is timed.
     var deadline: TimeInterval? {
+        guard !loose else { return nil }
         switch phase {
         case .waiting: return kind.timing.map { pressedAt + $0.grace }
         case .tracing: return kind.timing.map { traceAt + $0.run }
@@ -147,6 +175,7 @@ struct IslandHold {
         last = point
         pressedAt = time
         traced = false
+        loose = false
         phase = .waiting
         return outcome
     }
@@ -158,6 +187,7 @@ struct IslandHold {
             return Outcome()
         case .waiting:
             guard strayed(point) else { return Outcome() }
+            if case .tear(let tab, _) = kind { return tearing(tab, to: point) }
             if kind == .drag {
                 // Held at the press, not at where the slop ran out, so the
                 // island catches up and the grab stays under the pointer.
@@ -169,12 +199,28 @@ struct IslandHold {
             return Outcome()
         case .tracing:
             guard strayed(point) else { return Outcome() }
+            if case .tear(let tab, _) = kind {
+                phase = .waiting
+                var outcome = tearing(tab, to: point)
+                outcome.actions.insert(.traceCancelled, at: 0)
+                return outcome
+            }
             phase = .spent
             return Outcome(actions: [.traceCancelled])
         case .carrying:
             last = point
             return Outcome(verdict: .swallow, actions: [.carried(to: point)])
         }
+    }
+
+    /// A press on a tile moved past the slop: off with its face, once it's
+    /// gone far enough.
+    private mutating func tearing(_ tab: IsleTab, to point: CGPoint) -> Outcome {
+        loose = true
+        guard hypot(point.x - origin.x, point.y - origin.y) > Self.tearSlop else { return Outcome() }
+        phase = .carrying
+        last = point
+        return Outcome(verdict: .swallow, actions: [.torn(tab, at: origin), .carried(to: point)])
     }
 
     /// The button came up.
@@ -186,6 +232,9 @@ struct IslandHold {
         case .waiting:
             // A timed press let go in its grace is the control's click, and
             // nothing of this one's.
+            // (A tile's line that ran and was dragged off short of tearing
+            // isn't a click either.)
+            if traced { return Outcome(verdict: .cancelPress) }
             return kind == .drag ? Outcome(actions: [.clicked(at: origin)]) : Outcome()
         case .tracing:
             return Outcome(verdict: .cancelPress, actions: [.traceCancelled])
@@ -214,7 +263,11 @@ struct IslandHold {
                 phase = .idle
                 return Outcome()
             }
-            guard let timing = kind.timing, time >= pressedAt + timing.grace - Self.tolerance else {
+            guard !loose, let timing = kind.timing, time >= pressedAt + timing.grace - Self.tolerance else {
+                return Outcome()
+            }
+            if holdable, strayed(pointer), kind.isTear {
+                loose = true
                 return Outcome()
             }
             guard holdable, !strayed(pointer) else {
@@ -228,6 +281,11 @@ struct IslandHold {
         case .tracing:
             guard buttonDown else {
                 phase = .idle
+                return Outcome(actions: [.traceCancelled])
+            }
+            if holdable, strayed(pointer), kind.isTear {
+                phase = .waiting
+                loose = true
                 return Outcome(actions: [.traceCancelled])
             }
             guard holdable, !strayed(pointer) else {

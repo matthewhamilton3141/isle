@@ -28,13 +28,15 @@ import AppKit
 /// can't disagree — and by the capsule's layout below.
 @MainActor
 enum FloatingPillLayout {
-    static func pill(for viewModel: NotchViewModel) -> IslandFloat.Pill {
-        if let toast = viewModel.collapsedToast {
+    static func pill(for viewModel: NotchViewModel, scope: IslandScope = .main) -> IslandFloat.Pill {
+        // A torn face's capsule is that face: no toast borrows it, and
+        // nothing else sits in it (`IslandScope`).
+        if scope.isMain, let toast = viewModel.collapsedToast {
             return IslandFloat.Pill(toast: width(toast.text, titleFont))
         }
-        let music = viewModel.hasMusicActivity
-        let claude = viewModel.hasClaudeActivity
-        let timer = viewModel.hasPomodoroActivity
+        let music = scope.isMain ? viewModel.hasMusicActivity : scope.face == .music && viewModel.hasMusic
+        let claude = scope.isMain && viewModel.hasClaudeActivity
+        let timer = scope.isMain && viewModel.hasPomodoroActivity
         let alone = [music, claude, timer].filter { $0 }.count == 1
         var pill = IslandFloat.Pill()
         if music {
@@ -108,12 +110,12 @@ extension CollapsedNotchView {
     /// The capsule's content, laid out to exactly `IslandFloat.Pill.size`.
     @ViewBuilder
     var floatingPill: some View {
-        let pill = FloatingPillLayout.pill(for: viewModel)
+        let pill = FloatingPillLayout.pill(for: viewModel, scope: island.scope)
         if pill.isBead {
             IslandGrabber(size: IslandFloat.beadGrabber)
         } else {
             HStack(spacing: 0) {
-                if let toast = viewModel.collapsedToast {
+                if island.scope.isMain, let toast = viewModel.collapsedToast {
                     toastCluster(toast)
                 } else {
                     clusters(pill)

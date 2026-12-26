@@ -808,6 +808,25 @@ func run() {
           "the panel and its glass go on and off screen without the system's fade",
           "panel \(w.animationBehavior.rawValue) glass \(w.glassWindow.animationBehavior.rawValue)")
 
+    print("the lens's outline, on the notch")
+    do {
+        // Prism's open panel, 40pt of glass above the screen's top edge.
+        let rise = IslandPrism.topRise, flare = IslandPrism.notchFlare
+        let shape = NotchShape(topCornerRadius: flare, bottomCornerRadius: IslandPrism.bottomCornerRadius)
+        let rect = CGRect(x: 0, y: 0, width: 532, height: 160 + rise)
+        let glass = IslandGlassOutline(shape: shape, rise: rise).path(in: rect)
+        let ys = stride(from: CGFloat(0.5), to: rise + 100, by: 0.5)
+        check(ys.allSatisfy { !glass.contains(CGPoint(x: flare - 0.5, y: $0)) && !glass.contains(CGPoint(x: 532 - flare + 0.5, y: $0)) },
+              "no flare: nothing of it outside the walls, at any height")
+        check(ys.allSatisfy { glass.contains(CGPoint(x: flare + 0.5, y: $0)) && glass.contains(CGPoint(x: 532 - flare - 0.5, y: $0)) },
+              "and it reaches both walls all the way up, past the top of the screen")
+        let clip = shape.path(in: CGRect(x: 0, y: rise, width: 532, height: 160))
+        check(clip.contains(CGPoint(x: flare - 1, y: rise + 0.5)), "the panel itself keeps its small flare")
+        let off = NotchShape(topCornerRadius: 0, bottomCornerRadius: 32, crownRadius: 32)
+        let card = CGRect(x: 0, y: 0, width: 520, height: 168)
+        check(IslandGlassOutline(shape: off, rise: 0).path(in: card) == off.path(in: card), "off the notch, the glass is the outline")
+    }
+
     print("open and close")
     island.setHovering(true)
     spin(1.0)

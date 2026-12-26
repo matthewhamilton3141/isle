@@ -528,6 +528,15 @@ final class NotchViewModel: ObservableObject {
         replyFieldExtra = rounded
     }
 
+    /// The faces torn off onto islands of their own (`IslandScope`). Set by
+    /// the window controller, which has the islands: a face is torn only
+    /// while its island is up, so it can't be missing from both.
+    @Published private(set) var tornFaces: Set<IsleTab> = []
+
+    func setTornFaces(_ faces: Set<IsleTab>) {
+        if tornFaces != faces { tornFaces = faces }
+    }
+
     /// The face the user last went into. Backed by AppSettings so it survives
     /// relaunch. Display may override this during an interrupt — see
     /// `expandedPlace`.
@@ -3537,7 +3546,14 @@ final class NotchViewModel: ObservableObject {
     /// mode brings, then Pomodoro if it's been switched on, then the agenda
     /// if either of its switches is. A face that exists only while it holds
     /// something (a shelf) is appended here only while it does.
+    ///
+    /// Without the ones torn off onto islands of their own (`tornFaces`).
     var availableTabs: [IsleTab] {
+        offeredTabs.filter { !tornFaces.contains($0) }
+    }
+
+    /// Every face on offer, wherever it is.
+    var offeredTabs: [IsleTab] {
         var tabs: [IsleTab] = []
         if settings.effectiveMode.showsMusic { tabs.append(.music) }
         if settings.effectiveMode.showsClaude { tabs.append(.claude) }
@@ -3705,7 +3721,14 @@ final class NotchViewModel: ObservableObject {
         objectWillChange.send()
     }
 
+    /// The main island has music to show: there's a track, and Music hasn't
+    /// been torn off onto its own island (`tornFaces`).
     var hasMusicActivity: Bool {
+        hasMusic && !tornFaces.contains(.music)
+    }
+
+    /// There's a track, whichever island shows it.
+    var hasMusic: Bool {
         settings.effectiveMode.showsMusic && media.hasTrack
     }
 
@@ -4265,7 +4288,17 @@ final class NotchViewModel: ObservableObject {
     // are live whenever a track is showing, regardless of which app owns the
     // system now-playing session.
     var canControlPlayback: Bool { media.hasTrack && routedPlayer != nil }
-    var canSeek: Bool { canControlPlayback && media.duration > 0 }
+    var canSeek: Bool {
+        #if DEBUG
+        if previewSeek != nil { return media.duration > 0 }
+        #endif
+        return canControlPlayback && media.duration > 0
+    }
+
+    #if DEBUG
+    /// Takes seeks in place of the player, for tests: none reaches one.
+    var previewSeek: ((Double) -> Void)?
+    #endif
 
     /// Shuffle/repeat state for the transport buttons, read from the merged
     /// model so the optimistic hold in `holdOptimisticTransport` shows through.
@@ -4325,6 +4358,13 @@ final class NotchViewModel: ObservableObject {
     /// Commits a scrub. Called on drag end, not continuously — seeking on
     /// every drag sample makes the source app stutter.
     func commitScrub() {
+        #if DEBUG
+        if let previewSeek {
+            if let scrubTarget { previewSeek(scrubTarget) }
+            scrubTarget = nil
+            return
+        }
+        #endif
         guard let scrubTarget, media.duration > 0, let player = routedPlayer else {
             self.scrubTarget = nil
             return
