@@ -407,6 +407,7 @@ enum IslandPrism {
             reach = 1 / (c * c + s * s).squareRoot()
         }
         if d <= 0 { return 1 }
+        if look.meltsNotch { return meltAlpha(distance: Double(d), reach: Double(reach)) }
         guard reach > 0, d < reach else { return 0 }
         let t = Double(d / reach)
         let lightness = 1 - pow(1 - t, spreadEase)
@@ -420,6 +421,14 @@ enum IslandPrism {
                height: housing.height + spreadFoot + look.spreadDown)
     }
 
+    /// The camera's edge where the glass is already dark round it
+    /// (`meltsNotch`): only soft enough not to look cut out.
+    static func meltAlpha(distance d: Double, reach: Double) -> Double {
+        guard reach > 0, d < reach else { return 0 }
+        let t = d / reach
+        return pow(1 - t, 2.4)
+    }
+
     /// `spreadAlpha` over its extent at `scale`, as `notchMask` is.
     static func spreadMask(housing: CGSize, scale: CGFloat, look: Look = .prism) -> (width: Int, height: Int, alpha: [UInt8]) {
         let extent = spreadExtent(housing: housing, look: look)
@@ -430,7 +439,11 @@ enum IslandPrism {
             let y = (CGFloat(row) + 0.5) / scale
             for col in 0..<w {
                 let x = (CGFloat(col) + 0.5) / scale - extent.width / 2
-                alpha[row * w + col] = UInt8((spreadAlpha(x: x, y: y, housing: housing, look: look) * 255).rounded())
+                let level = spreadAlpha(x: x, y: y, housing: housing, look: look) * 255
+                // A grain finer than a step, or a long fade shows its steps.
+                let hash = sin(Double(row) * 12.9898 + Double(col) * 78.233) * 43758.5453
+                let grain = look.meltsNotch && level > 0.5 && level < 254.5 ? hash - hash.rounded(.down) - 0.5 : 0
+                alpha[row * w + col] = UInt8(min(max((level + grain).rounded(), 0), 255))
             }
         }
         return (w, h, alpha)
@@ -1171,6 +1184,11 @@ extension IslandPrism {
         /// The light reflected in the pane at its brightest, as white
         /// (`PrismGloss`); 0 for none.
         var gloss: Double = 0
+        /// The glass itself goes dark toward the top (`PrismGloss`), so the
+        /// camera needs only a soft edge (`meltAlpha`), not Prism's fade. A
+        /// fade the camera's own shape read as a smudge round it however it
+        /// was tuned ("looks cheap and low quality"); this has no shape.
+        var meltsNotch = false
 
         static let prism = Look(
             lip: IslandPrism.lip, sideLip: IslandPrism.sideLip, rim: IslandPrism.rim, rimFeather: IslandPrism.rimFeather,
@@ -1180,11 +1198,10 @@ extension IslandPrism {
             spreadAcross: IslandPrism.spreadAcross, spreadDown: IslandPrism.spreadDown, edgeLight: 0)
 
         /// Mu: half Prism's border, a lighter shade at its walls, white text
-        /// at 4.5 to 1 over a white window, reflection and all, and only a soft edge of black round the camera. It ends
-        /// before anything else starts: the wings begin 12pt from the
-        /// camera (`ClaudePanelLayout.wingClearance`), and at 32 it ran on
-        /// under them (Matthew, 2026-12-25: "it takes too much space and
-        /// starts like getting close to other elements").
+        /// at 4.5 to 1 over a white window, reflection and all, and no black
+        /// spread from the camera ("it takes too much space and starts like
+        /// getting close to other elements"): the glass goes dark toward the
+        /// top instead (`meltsNotch`).
         /// Then the shine, after two pictures Matthew sent (2026-12-26): a
         /// crystal ("make it like less intense") for the double rim, and
         /// iridescent folded glass ("not a ribbon specifically, but like that
@@ -1200,7 +1217,7 @@ extension IslandPrism {
             bottomCornerRadius: 27, horizonFeather: 12,
             edgeTint: 0.07, lipTint: 0.03,
             cap: 0.30, capStrength: 0.82, scrim: 0.08,
-            spreadAcross: 10, spreadDown: 3, edgeLight: 1, gloss: 0.15)
+            spreadAcross: 8, spreadDown: 3, edgeLight: 1, gloss: 0.15, meltsNotch: true)
 
         /// What pure white behind the content comes out as, 0 to 1, where
         /// the reflection is brightest.
