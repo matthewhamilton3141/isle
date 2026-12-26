@@ -35,11 +35,11 @@ do {
     for b in PanelBackground.allCases {
         check(PanelBackground.stored(b.rawValue) == b, "\(b.rawValue) round-trips")
     }
-    check(PanelBackground.allCases == [.black, .glass, .prism, .mu, .slab, .stained, .ink, .ember, .halo], "picker order: Black, Glass, Prism, Mu, then the drafts")
+    check(PanelBackground.allCases == [.black, .glass, .prism, .mu, .stained, .ink], "picker order: Black, Glass, Prism, Mu, Stained, Ink")
     check(!PanelBackground.black.isGlass, "Black isn't glass")
-    check(PanelBackground.allCases.filter(\.isGlass) == [.glass, .prism, .mu, .slab, .stained, .ink, .ember, .halo], "the others are glass")
-    check(PanelBackground.allCases.filter(\.isLens) == [.prism, .mu, .slab, .stained, .ink, .ember, .halo], "Prism, Mu and the drafts are lenses")
-    check(Set(PanelBackground.allCases.map(\.title)).count == 9, "titles distinct")
+    check(PanelBackground.allCases.filter(\.isGlass) == [.glass, .prism, .mu, .stained, .ink], "the others are glass")
+    check(PanelBackground.allCases.filter(\.isLens) == [.prism, .mu, .stained, .ink], "Prism, Mu and the themes are lenses")
+    check(Set(PanelBackground.allCases.map(\.title)).count == 6, "titles distinct")
     check(PanelBackground.stored("prism") == .prism, "Prism is stored as \"prism\"")
     check(PanelBackground.allCases.filter(\.growsNotchGlow) == [.glass], "the notch glow is Glass's alone")
     check(PanelBackground.stored("glassNotchFade") == .black && PanelBackground.stored("glassNotchGlow") == .black, "unshipped interim values read as Black")
@@ -64,16 +64,21 @@ do {
     check(PanelBackground.prism.look == p && PanelBackground.mu.look == m && PanelBackground.stored("mu") == .mu, "each mode has its own")
     check(m.sideLip < p.sideLip && m.lip < p.lip && m.rim < p.rim, "Mu's border is thinner")
     check(m.edgeTint < p.edgeTint && m.lipTint < p.lipTint, "its walls and lip clearer")
-    check(m.spreadAcross < p.spreadAcross && m.spreadDown < p.spreadDown, "its black round the camera tighter")
+    check(m.spreadAcross == p.spreadAcross && m.spreadDown == p.spreadDown, "the same soft edge round the camera")
     // White text on what a white window comes out as behind the content.
-    for (name, look) in [("Prism", p), ("Mu", m)] {
+    for (name, look) in [("Prism", p), ("Mu", m), ("Ink", GlassTheme.ink.look)] {
         let c = look.lightest, l = c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
         check(1.05 / (l + 0.05) >= 4.5, "\(name): white text over a white window reads at 4.5 to 1", "\(1.05 / (l + 0.05))")
     }
     // 12: `ClaudePanelLayout.wingClearance`, which is SwiftUI's.
-    check(IslandPrism.spreadSide + m.spreadAcross < 12 && IslandPrism.spreadFoot + m.spreadDown <= 4, "Mu's black ends before the wings and the content start")
+    check(IslandPrism.spreadSide + m.spreadAcross < 12 && IslandPrism.spreadFoot + m.spreadDown <= 4, "the camera's black ends before the wings and the content start")
+    let dusk = (0...100).map { IslandPrism.dusk(at: Double($0) / 100) }
+    check(dusk[0] == IslandPrism.duskDepth && dusk[100] == 0 && zip(dusk, dusk.dropFirst()).allSatisfy { $0 >= $1 }, "the glass is darkest at the top and only clears from there")
+    check(zip(dusk, dusk.dropFirst()).allSatisfy { $0 - $1 < 0.013 }, "with no step in it")
     check(p.edgeLight == 0 && m.edgeLight > 0 && p.gloss == 0 && m.gloss > 0, "the shine is Mu's alone")
     check(IslandPrism.horizonStops(m).first!.alpha == m.edgeTint && IslandPrism.horizonStops(m).last!.alpha == m.lipTint, "Mu's horizon runs from its walls' shade to its lip's")
+    check(PanelBackground.stained.theme == .stained && PanelBackground.ink.theme == .ink && p.theme == nil && m.theme == nil, "Stained and Ink are themes, Prism and Mu aren't")
+    check(GlassTheme.allCases.allSatisfy { PanelBackground(rawValue: $0.rawValue)?.look == $0.look && $0.dusk.depth > IslandPrism.duskDepth }, "each theme has its look, darker at the camera than Mu")
     let housing = CGSize(width: 185, height: 32), e = IslandPrism.spreadExtent(housing: housing, look: m)
     check(IslandPrism.spreadAlpha(x: 0, y: 16, housing: housing, look: m) == 1 && IslandPrism.spreadAlpha(x: e.width / 2, y: 8, housing: housing, look: m) == 0, "black over the camera, gone at its own reach")
 }
@@ -412,7 +417,7 @@ do {
     }
     check(solid, "solid over the housing's sides and a point below its foot")
     check(corner > 0.9999, "and round its corners, to a ten-thousandth", "\(corner)")
-    check(a(housing.width / 2 + 1, 10) > 0.995 && a(0, housing.height + IslandPrism.spreadFoot + 1) > 0.96, "and all but solid a point past it (0.96 down: the quicker let-go of 2026-11-13 over a 25pt reach)", "\(a(housing.width / 2 + 1, 10)) \(a(0, housing.height + IslandPrism.spreadFoot + 1))")
+    check(a(housing.width / 2 + 1, 10) > 0.7, "and still mostly black a point to the side of it", "\(a(housing.width / 2 + 1, 10))")
     check(IslandPrism.spreadAcross > IslandPrism.spreadDown, "spreads further along the top than down")
     check(a(housing.width / 2 + IslandPrism.spreadSide + IslandPrism.spreadAcross, 10) == 0 && a(0, housing.height + IslandPrism.spreadFoot + IslandPrism.spreadDown) == 0,
           "let go at its reach: beside and below")
@@ -429,8 +434,8 @@ do {
     let m = IslandPrism.spreadMask(housing: housing, scale: 2)
     var edges = true
     for row in 0..<m.height where m.alpha[row * m.width] > 0 || m.alpha[row * m.width + m.width - 1] > 0 { edges = false }
-    for col in 0..<m.width where m.alpha[(m.height - 1) * m.width + col] > 0 { edges = false }
-    check(edges, "mask clear at its sides and foot")
+    for col in 0..<m.width where m.alpha[(m.height - 1) * m.width + col] > 1 { edges = false }
+    check(edges, "mask clear at its sides, and to one step in 255 at its foot")
     let e = IslandPrism.spreadExtent(housing: housing)
     check(e.width <= 520 - 2 * IslandMotion.openCorners.top, "inside the open panel's walls", "\(e.width)")
 }

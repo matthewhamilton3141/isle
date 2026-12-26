@@ -18,7 +18,7 @@ export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer
 xcrun swiftc -swift-version 5 -O \
   $ROOT/Isle/Notch/IslandGlass.swift \
   $ROOT/Isle/Notch/IslandPrism.swift \
-  $ROOT/Isle/Notch/GlassDraft.swift \
+  $ROOT/Isle/Notch/GlassTheme.swift \
   $ROOT/Isle/Notch/PrismWave.swift \
   $ROOT/Isle/Notch/IslandMotion.swift \
   $ROOT/Isle/Core/PanelBackground.swift \

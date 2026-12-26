@@ -64,21 +64,26 @@ struct IslandBleedStain: View {
         let foot = snap(s.foot)
         let across = snap(s.across), down = snap(s.down)
         ZStack(alignment: .topLeading) {
+            let r = IslandBleed.cornerRadius(s)
             if foot > 0, right > left {
-                Rectangle().fill(.black)
-                    .frame(width: right - left, height: foot)
+                Color.black
+                    .frame(width: right - left, height: max(foot - r, 0))
                     .offset(x: left)
+                Color.black
+                    .frame(width: right - left - 2 * r, height: r)
+                    .offset(x: left + r, y: foot - r)
             }
             if let images, across > 0, down > 0 {
                 if right > left {
-                    piece(images.down, width: right - left, height: down, x: left, y: foot)
+                    piece(images.down, width: right - left - 2 * r, height: down, x: left + r, y: foot)
                 }
-                if foot > 0 {
-                    piece(images.along, width: across, height: foot, x: right, y: 0)
-                    piece(images.along, width: across, height: foot, x: left - across, y: 0, mirrored: true)
+                if foot > r {
+                    piece(images.along, width: across, height: foot - r, x: right, y: 0)
+                    piece(images.along, width: across, height: foot - r, x: left - across, y: 0, mirrored: true)
                 }
-                piece(images.corner, width: across, height: down, x: right, y: foot)
-                piece(images.corner, width: across, height: down, x: left - across, y: foot, mirrored: true)
+                let corner = r > 0 ? images.round : images.corner
+                piece(corner, width: across + r, height: down + r, x: right - r, y: foot - r)
+                piece(corner, width: across + r, height: down + r, x: left - across, y: foot - r, mirrored: true)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -95,7 +100,9 @@ struct IslandBleedStain: View {
 
 /// The spread's let-go (`IslandBleed.falloff`) as three bitmaps, built once:
 /// down from an edge, along from an edge, and out from a corner (the
-/// ellipse between), each from full black at its leading edge to nothing.
+/// ellipse between), each from full black at its leading edge to nothing;
+/// and the camera's rounded corner with its spread
+/// (`IslandBleed.cornerAlpha`), for while there is any of it over the island.
 @MainActor
 final class IslandBleedImages {
     static let scale: CGFloat = 1
@@ -104,6 +111,7 @@ final class IslandBleedImages {
     let down: CGImage
     let along: CGImage
     let corner: CGImage
+    let round: CGImage
 
     static let shared = IslandBleedImages()
 
@@ -119,12 +127,21 @@ final class IslandBleedImages {
                 quad[row * n + col] = a(IslandBleed.falloff((x * x + y * y).squareRoot()))
             }
         }
+        let r = IslandPrism.notchCornerRadius
+        var arc = [UInt8](repeating: 0, count: n * n)
+        for row in 0..<n {
+            for col in 0..<n {
+                arc[row * n + col] = a(IslandBleed.cornerAlpha(u: CGFloat(t(col)) * (r + IslandPrism.spreadAcross), v: CGFloat(t(row)) * (r + IslandPrism.spreadDown)))
+            }
+        }
         guard let down = IslandBlackImage.image(width: 1, height: n, alpha: column),
               let along = IslandBlackImage.image(width: n, height: 1, alpha: column),
-              let corner = IslandBlackImage.image(width: n, height: n, alpha: quad)
+              let corner = IslandBlackImage.image(width: n, height: n, alpha: quad),
+              let round = IslandBlackImage.image(width: n, height: n, alpha: arc)
         else { return nil }
         self.down = down
         self.along = along
         self.corner = corner
+        self.round = round
     }
 }

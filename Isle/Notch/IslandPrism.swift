@@ -367,25 +367,34 @@ enum IslandPrism {
 
     /// How far the black takes to let go, in points: along the top, out
     /// from the housing's sides, and down from its foot; round its corners,
-    /// the ellipse between the two. Further along than down, so it spreads
-    /// along the top edge more than it hangs into the content. Tune here.
-    /// Was 120 and 40; Matthew, 2026-11-13: "make the gradient from the
-    /// notch a little shorter"; 90 and 30 until 2026-12-25, when he asked
-    /// for it smaller again, "by like 5px".
-    static let spreadAcross: CGFloat = 85
-    static let spreadDown: CGFloat = 25
+    /// the ellipse between the two. Only a soft edge: the glass itself goes
+    /// dark toward the top (`PrismDusk`), and that is what the camera
+    /// blends into. Until 2026-12-26 Prism's black faded out over 85 and 25
+    /// (120 and 40 at first, shortened each time Matthew asked); Mu's did
+    /// the job without a smudge in the camera's shape, and he asked for it
+    /// here too ("apply the mu physical notch shadow to prism too"). It ends
+    /// before the wings begin, 12pt out (`ClaudePanelLayout.wingClearance`).
+    static let spreadAcross: CGFloat = 8
+    static let spreadDown: CGFloat = 3
 
-    /// The let-go's shape: the lightness rises from the housing's edge as
-    /// `1 − (1 − t)^spreadEase`, steepest at the edge and flat where it
-    /// ends, so it reads as a gradient coming off the camera rather than a
-    /// black shape with a soft rim, and has no line where it ends. The
-    /// light let through is that lightness cubed (`spreadLightness`), how
-    /// lightness is seen. Tune here. `spreadLightness` was 2.5, which held
-    /// the black near solid for the first fifth of the reach; Matthew,
-    /// 2026-11-13: "make the gradient like go through faster", so it lets
-    /// go sooner (72% black a fifth of the way out, was 88%).
-    static let spreadEase: Double = 2.5
-    static let spreadLightness: Double = 1.5
+    /// How much black is left at `t` of the way out: 1 at 0, 0 at 1, and
+    /// flat where it ends, so there's no line there.
+    static func spreadFalloff(_ t: Double) -> Double {
+        guard t > 0 else { return 1 }
+        guard t < 1 else { return 0 }
+        return pow(1 - t, spreadEase)
+    }
+    static let spreadEase: Double = 2.4
+
+    /// The dark of the glass toward the top of the panel (`PrismDusk`): its
+    /// depth at the very top, and how far down it has cleared. Eased at both
+    /// ends, so there is nowhere it can be seen to stop.
+    static let duskDepth: Double = 0.62
+    static let duskReach: Double = 0.78
+    static func dusk(at t: Double) -> Double {
+        let u = min(max(t / duskReach, 0), 1)
+        return duskDepth * (1 - u * u * (3 - 2 * u))
+    }
 
     /// The spread black at a point: `x` from the housing's centre line, `y`
     /// from the top of the screen.
@@ -407,11 +416,8 @@ enum IslandPrism {
             reach = 1 / (c * c + s * s).squareRoot()
         }
         if d <= 0 { return 1 }
-        if look.meltsNotch { return meltAlpha(distance: Double(d), reach: Double(reach)) }
-        guard reach > 0, d < reach else { return 0 }
-        let t = Double(d / reach)
-        let lightness = 1 - pow(1 - t, spreadEase)
-        return 1 - pow(lightness, spreadLightness)
+        guard reach > 0 else { return 0 }
+        return spreadFalloff(Double(d / reach))
     }
 
     /// The box the spread black occupies, anchored top-centre on the
@@ -419,14 +425,6 @@ enum IslandPrism {
     static func spreadExtent(housing: CGSize, look: Look = .prism) -> CGSize {
         CGSize(width: housing.width + 2 * (spreadSide + look.spreadAcross),
                height: housing.height + spreadFoot + look.spreadDown)
-    }
-
-    /// The camera's edge where the glass is already dark round it
-    /// (`meltsNotch`): only soft enough not to look cut out.
-    static func meltAlpha(distance d: Double, reach: Double) -> Double {
-        guard reach > 0, d < reach else { return 0 }
-        let t = d / reach
-        return pow(1 - t, 2.4)
     }
 
     /// `spreadAlpha` over its extent at `scale`, as `notchMask` is.
@@ -440,10 +438,7 @@ enum IslandPrism {
             for col in 0..<w {
                 let x = (CGFloat(col) + 0.5) / scale - extent.width / 2
                 let level = spreadAlpha(x: x, y: y, housing: housing, look: look) * 255
-                // A grain finer than a step, or a long fade shows its steps.
-                let hash = sin(Double(row) * 12.9898 + Double(col) * 78.233) * 43758.5453
-                let grain = look.meltsNotch && level > 0.5 && level < 254.5 ? hash - hash.rounded(.down) - 0.5 : 0
-                alpha[row * w + col] = UInt8(min(max((level + grain).rounded(), 0), 255))
+                alpha[row * w + col] = UInt8(level.rounded())
             }
         }
         return (w, h, alpha)
@@ -1184,14 +1179,8 @@ extension IslandPrism {
         /// The light reflected in the pane at its brightest, as white
         /// (`PrismGloss`); 0 for none.
         var gloss: Double = 0
-        /// The glass itself goes dark toward the top (`PrismGloss`), so the
-        /// camera needs only a soft edge (`meltAlpha`), not Prism's fade. A
-        /// fade the camera's own shape read as a smudge round it however it
-        /// was tuned ("looks cheap and low quality"); this has no shape.
-        var meltsNotch = false
-        /// Drawn as one of the drafts.
-        var draft: GlassDraft?
-
+        /// The light and colour are a theme's own rather than Mu's.
+        var theme: GlassTheme?
         static let prism = Look(
             lip: IslandPrism.lip, sideLip: IslandPrism.sideLip, rim: IslandPrism.rim, rimFeather: IslandPrism.rimFeather,
             bottomCornerRadius: IslandPrism.bottomCornerRadius, horizonFeather: IslandPrism.horizonFeather,
@@ -1203,7 +1192,7 @@ extension IslandPrism {
         /// at 4.5 to 1 over a white window, reflection and all, and no black
         /// spread from the camera ("it takes too much space and starts like
         /// getting close to other elements"): the glass goes dark toward the
-        /// top instead (`meltsNotch`).
+        /// top instead (`PrismDusk`).
         /// Then the shine, after two pictures Matthew sent (2026-12-26): a
         /// crystal ("make it like less intense") for the double rim, and
         /// iridescent folded glass ("not a ribbon specifically, but like that
@@ -1219,7 +1208,7 @@ extension IslandPrism {
             bottomCornerRadius: 27, horizonFeather: 12,
             edgeTint: 0.07, lipTint: 0.03,
             cap: 0.30, capStrength: 0.82, scrim: 0.08,
-            spreadAcross: 8, spreadDown: 3, edgeLight: 1, gloss: 0.15, meltsNotch: true)
+            spreadAcross: IslandPrism.spreadAcross, spreadDown: IslandPrism.spreadDown, edgeLight: 1, gloss: 0.15)
 
         /// What pure white behind the content comes out as, 0 to 1, where
         /// the reflection is brightest.

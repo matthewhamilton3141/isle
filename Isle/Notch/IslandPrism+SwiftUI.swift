@@ -530,9 +530,26 @@ struct PrismEdgeLight: View {
     }
 }
 
+/// The glass going dark toward the top, where the camera is, so that clear
+/// glass doesn't meet solid black (Matthew: "the goal is to make the
+/// transparent glass not clash too much with the solid physical notch").
+/// The whole width alike, with no shape of its own: a fade in the camera's
+/// shape read as a smudge round it at every size. Over the cap, under the
+/// camera's black.
+struct PrismDusk: View {
+    var body: some View {
+        LinearGradient(stops: Self.stops, startPoint: .top, endPoint: .bottom)
+            .allowsHitTesting(false)
+    }
+
+    private static let stops: [Gradient.Stop] = (0...20).map { i in
+        let t = Double(i) / 20
+        return .init(color: .black.opacity(IslandPrism.dusk(at: t)), location: t)
+    }
+}
+
 /// The reflection in Mu's pane: soft light coming up from the bottom of
-/// polished glass, in the cover's colour where there is one, and the glass
-/// deeper toward the top. The top is where the camera is, and light beside
+/// polished glass, in the cover's colour where there is one. The top is where the camera is, and light beside
 /// it made its black stand out ("the bright should come from like the
 /// bottom, it contrasts heavily with the camera border"). No edge anywhere:
 /// Matthew turned down straight stripes, and then a sheen that stopped at a
@@ -551,7 +568,6 @@ struct PrismGloss: View {
             let w = proxy.size.width, h = proxy.size.height
             let turn = min(progress, 1.2) - 1
             ZStack {
-                LinearGradient(stops: Self.dusk, startPoint: .top, endPoint: .bottom)
                 if let near = colors.first, let far = colors.last {
                     pool(far, strength * 0.9, width: w * 1.1, height: h * 1.5)
                         .position(x: w * (0.14 + turn), y: h * 1.1)
@@ -565,13 +581,6 @@ struct PrismGloss: View {
             .clipped()
         }
         .allowsHitTesting(false)
-    }
-
-    /// Night at the top, clear by three quarters down, eased at both ends so
-    /// there is nowhere it can be seen to stop.
-    private static let dusk: [Gradient.Stop] = (0...20).map { i in
-        let t = Double(i) / 20, u = min(t / 0.78, 1)
-        return .init(color: .black.opacity(0.62 * (1 - u * u * (3 - 2 * u))), location: t)
     }
 
     /// A pool of light with no rim to it: a bell curve, sampled closely
