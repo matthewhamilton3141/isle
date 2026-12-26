@@ -278,7 +278,7 @@ struct SettingsView: View {
             }
 
             toggleRow("Haptic feedback",
-                      "A trackpad tap as the notch opens or closes.",
+                      "A trackpad tap as the pointer opens or closes the notch.",
                       isOn: $settings.haptics)
         }
     }
@@ -543,6 +543,12 @@ struct SettingsView: View {
                             : "The panel stays open until the alert is resolved.",
                           isOn: $settings.dismissAlertPanel)
             }
+
+            toggleRow("Status words in the closed island",
+                      settings.showStatusWords
+                        ? "“Thinking”, “Done” or “Approve” beside Claude’s icon."
+                        : "Claude’s icon alone; the open panel has the words.",
+                      isOn: $settings.showStatusWords)
 
             toggleRow("Show “Waiting” in the island",
                       settings.showWaitingStatus

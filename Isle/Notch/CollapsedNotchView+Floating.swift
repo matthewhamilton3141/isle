@@ -8,8 +8,8 @@
 //  The pieces are the docked pill's own — the cover, the waveform, the
 //  status marker, the timer's ring and clock, a toast's glyph — with the
 //  room the notch never gave them: the track's title and artist beside the
-//  cover, the project under Claude's status. Music leads, Claude follows,
-//  then the timer, a hairline between each; a toast borrows the whole
+//  cover, the project under Claude's status. The music leads, then the
+//  timer, then Claude, a hairline between each; a toast borrows the whole
 //  capsule, as it does the whole pill. With nothing live it is a bead with
 //  a grabber on it.
 //
@@ -46,8 +46,9 @@ enum FloatingPillLayout {
             pill.music = .init(label: IslandFloat.labelWidth(natural: natural, alone: alone), wave: viewModel.showsWaveform)
         }
         if claude {
-            let natural = max(width(viewModel.collapsedStatusText, titleFont),
-                              alone ? width(project(viewModel) ?? "", detailFont) : 0)
+            // No word, no project under it either: the icon alone.
+            let word = width(viewModel.collapsedStatusText, titleFont)
+            let natural = word == 0 ? 0 : max(word, alone ? width(project(viewModel) ?? "", detailFont) : 0)
             // No floor: a status is a word, and the capsule is as wide as it.
             pill.claude = min(natural.rounded(.up), alone ? IslandFloat.labelMaxAlone : IslandFloat.labelMaxShared)
         }
@@ -122,26 +123,26 @@ extension CollapsedNotchView {
                 }
             }
             .padding(.leading, IslandFloat.leadingInset(mark: pill.leadingMark))
-            .padding(.trailing, IslandFloat.trailingInset)
+            .padding(.trailing, pill.trailingInset)
             .frame(height: IslandFloat.pillHeight)
         }
     }
 
-    /// Music, Claude, the timer — whichever are live, in that order, with
-    /// a hairline between.
+    /// The music, the timer, Claude — whichever are live, in that order,
+    /// with a hairline between: Claude at the right end, as on the notch.
     @ViewBuilder
     private func clusters(_ pill: IslandFloat.Pill) -> some View {
         let alone = pill.clusters == 1
         if let music = pill.music {
             musicCluster(music, alone: alone)
         }
-        if let claude = pill.claude {
-            if pill.music != nil { clusterDivider }
-            claudeCluster(width: claude, alone: alone)
-        }
         if let timer = pill.timer {
-            if pill.music != nil || pill.claude != nil { clusterDivider }
+            if pill.music != nil { clusterDivider }
             timerCluster(width: timer)
+        }
+        if let claude = pill.claude {
+            if pill.music != nil || pill.timer != nil { clusterDivider }
+            claudeCluster(width: claude, alone: alone)
         }
     }
 
@@ -186,8 +187,17 @@ extension CollapsedNotchView {
     }
 
     /// The status marker and the state in its colour — over the project,
-    /// with the capsule to itself.
+    /// with the capsule to itself — or the marker alone.
+    @ViewBuilder
     private func claudeCluster(width: CGFloat, alone: Bool) -> some View {
+        if width == 0 {
+            claudeDots(size: IslandFloat.marker)
+        } else {
+            statusCluster(width: width, alone: alone)
+        }
+    }
+
+    private func statusCluster(width: CGFloat, alone: Bool) -> some View {
         HStack(spacing: IslandFloat.markGap) {
             claudeDots(size: IslandFloat.marker)
             VStack(alignment: .leading, spacing: 0) {

@@ -34,6 +34,7 @@ final class AppSettings: ObservableObject {
     private static let expandOnAlertKey = "isle.expandOnAlert"
     private static let dismissAlertPanelKey = "isle.dismissAlertPanel"
     private static let showWaitingKey = "isle.showWaiting"
+    private static let statusWordsKey = "isle.statusWords"
     private static let keepAwakeWhileWorkingKey = "isle.keepAwakeWhileWorking"
     private static let answerFromNotchKey = "isle.answerFromNotch"
     private static let optionDescriptionsKey = "isle.optionDescriptions"
@@ -191,6 +192,15 @@ final class AppSettings: ObservableObject {
     /// state (working, questions, errors) is unaffected.
     @Published var showWaitingStatus: Bool {
         didSet { defaults.set(showWaitingStatus, forKey: Self.showWaitingKey) }
+    }
+
+    /// Whether the closed island writes Claude's status beside its icon
+    /// ("Thinking…", "Done", "Approve"). Off by default (2.0): the icon has a
+    /// shape and colour for each state, and the panel has the words. Messages
+    /// that borrow the island (a charger, a meeting) keep theirs: a glyph
+    /// alone couldn't say them.
+    @Published var showStatusWords: Bool {
+        didSet { defaults.set(showStatusWords, forKey: Self.statusWordsKey) }
     }
 
     /// Whether Isle holds a power assertion that stops the Mac idling to sleep
@@ -519,6 +529,7 @@ final class AppSettings: ObservableObject {
         expandOnAlert = defaults.object(forKey: Self.expandOnAlertKey) as? Bool ?? true
         dismissAlertPanel = defaults.object(forKey: Self.dismissAlertPanelKey) as? Bool ?? true
         showWaitingStatus = defaults.object(forKey: Self.showWaitingKey) as? Bool ?? true
+        showStatusWords = defaults.object(forKey: Self.statusWordsKey) as? Bool ?? false
         keepAwakeWhileWorking = defaults.object(forKey: Self.keepAwakeWhileWorkingKey) as? Bool ?? false
         answerFromNotch = defaults.object(forKey: Self.answerFromNotchKey) as? Bool ?? true
         optionDescriptions = OptionDescriptions(rawValue: defaults.string(forKey: Self.optionDescriptionsKey) ?? "")

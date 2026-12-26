@@ -894,7 +894,7 @@ final class NotchWindowController {
         // the pointer goes.
         for other in islands.values where other !== active {
             other.presentation.relaxProximity()
-            if other !== keyIsland, !other.presentation.isHeldOpen { other.presentation.setHovering(false) }
+            if other !== keyIsland, !other.presentation.isHeldOpen { other.presentation.setHovering(false, byPointer: true) }
         }
 
         // On the notch the island can only be crossed sideways, on the way
@@ -925,7 +925,7 @@ final class NotchWindowController {
                 active.presentation.notePointerInside()
             } else if active !== keyIsland, !active.presentation.isHeldOpen {
                 cancelSweepRecheck()
-                active.presentation.setHovering(false)
+                active.presentation.setHovering(false, byPointer: true)
                 runDeferredSync()
             }
             return
@@ -954,7 +954,7 @@ final class NotchWindowController {
         if island.presentation.placement.isFloating, let drawn = drawnRectInScreen(island) {
             island.presentation.approach = IslandApproach(trail: pointerTrail, onto: drawn)
         }
-        island.presentation.setHovering(true)
+        island.presentation.setHovering(true, byPointer: true)
         // Used up if it opened; if it didn't, it's nobody else's.
         island.presentation.approach = nil
     }
@@ -990,7 +990,7 @@ final class NotchWindowController {
     private func collapseAll() {
         relaxAllProximity()
         for island in islands.values where island !== keyIsland && !island.presentation.isHeldOpen {
-            island.presentation.setHovering(false)
+            island.presentation.setHovering(false, byPointer: true)
         }
         cancelSweepRecheck()
         runDeferredSync()

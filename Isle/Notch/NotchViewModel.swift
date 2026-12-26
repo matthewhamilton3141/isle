@@ -24,8 +24,11 @@ enum CollapsedSize {
     /// `NotchMetrics.collapsedClaudeExtra` says outright that the waveform
     /// isn't meant to either. Costs 4pt of island width in the split view.
     static let wave: CGFloat = 26
+    /// Claude's icon, drawn in the middle of an album-sized seat. Tune here.
+    static let claude: CGFloat = 19
     static let dots: CGFloat = 16
     static let gap: CGFloat = 5          // between elements within a cluster
+    static let dividerGap: CGFloat = 7   // either side of the hairline before Claude
     static let cutoutGap: CGFloat = 6    // between a cluster and the camera
     static let minSide: CGFloat = 30     // resting half-width when a side is empty
     static let claudeSoloLeading: CGFloat = 14
@@ -2524,7 +2527,13 @@ final class NotchViewModel: ObservableObject {
 
     private var lastHapticDate: Date = .distantPast
 
-    /// One tick per open/close, throttled.
+    /// The tap itself; the tests count them.
+    var tapTrackpad: () -> Void = {
+        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+    }
+
+    /// One tick per open/close the pointer made (`IslandPresentation.setHovering`),
+    /// throttled.
     ///
     /// Expanding changes the notch's shape, which changes its hit-test region,
     /// which can hand back a fresh hover event — so a single deliberate open
@@ -2535,10 +2544,7 @@ final class NotchViewModel: ObservableObject {
         let now = Date()
         guard now.timeIntervalSince(lastHapticDate) > 0.35 else { return }
         lastHapticDate = now
-        NSHapticFeedbackManager.defaultPerformer.perform(
-            .levelChange,
-            performanceTime: .now
-        )
+        tapTrackpad()
     }
 
     // MARK: - Playback clock
@@ -3801,8 +3807,7 @@ final class NotchViewModel: ObservableObject {
 
     /// The collapsed island is showing Claude alone (no music). Drives the
     /// dots-left / status-right layout and the warm thinking/working colouring —
-    /// when music shares the island the Claude cluster stays compact on the
-    /// right and keeps the artwork tint.
+    /// when music shares the island Claude's side keeps the artwork tint.
     var isClaudeSolo: Bool {
         hasClaudeActivity && !hasMusicActivity
     }
@@ -3827,25 +3832,23 @@ final class NotchViewModel: ObservableObject {
         return isThinking ? accent.accent : accent.primary
     }
 
-    /// Both sources live at once — collapsed view splits (spec 3.1): music keeps
-    /// its place on the left, Claude sits on the right. Alerts (approval /
-    /// question) stay on Claude's side too rather than taking over the whole
-    /// island, so the music isn't displaced.
-    var shouldSplitCollapsed: Bool {
-        hasMusicActivity && (hasClaudeActivity || hasPomodoroActivity)
+    /// Claude's icon is at the right end of the island: with music, and by
+    /// itself. The exception is Claude alone with its status word on, where
+    /// icon and word straddle the camera.
+    var claudeAtEnd: Bool {
+        hasClaudeActivity && (hasMusicActivity || collapsedStatusText.isEmpty)
     }
 
-    /// The Pomodoro clock is seated on the trailing side beside (or instead
-    /// of) the Claude cluster — i.e. it isn't the solo straddle, whose glyph
-    /// sits on the left.
+    /// The Pomodoro clock follows the status word on the trailing side, when
+    /// Claude straddles the camera. Otherwise it's on the left (`claudeAtEnd`).
     var pomodoroOnTrailingSide: Bool {
         hasPomodoroActivity && !isPomodoroSolo
     }
 
     /// Content widths either side of the camera cutout in the collapsed notch,
     /// including the small gap that separates each cluster from the camera.
-    /// Music (album + waveform) groups on the left, Claude (dots + status text)
-    /// on the right. Everything is sized to the actual content — including the
+    /// The album is on the left and the waveform on the right, with Claude (icon
+    /// + status text) past it at the right end. Everything is sized to the actual content — including the
     /// measured width of the status word — so the island grows and shrinks with
     /// what's shown (e.g. "Working" → "Done" narrows it) rather than sitting at
     /// a fixed width. The notch shape is sized and shifted from these — see
@@ -3863,58 +3866,43 @@ final class NotchViewModel: ObservableObject {
             return (s.album + g, IslandToast.width(of: toast.text) + g)
         }
 
-        if shouldSplitCollapsed {
-            // Music cluster is album + waveform, with the waveform tucked toward
-            // the camera so the album sits outboard, clear of the housing. With
-            // the waveform off the album is the whole cluster and the island
-            // narrows — see `waveSlot`. The other side seats Claude, the timer,
-            // or both in that order.
-            let leading = s.album + waveSlot + g
-            var trailing: CGFloat = 0
-            if hasClaudeActivity { trailing += s.dots + statusSlot }
-            if pomodoroOnTrailingSide {
-                trailing += (trailing > 0 ? s.gap : 0) + pomodoroSlot
-            }
-            return (leading, trailing + g)
+        if claudeAtEnd || hasMusicActivity {
+            // Left: the album, then the timer. Right: the waveform, then
+            // Claude. The waveform's seat is held while Claude isn't here,
+            // bars or no bars, so the album and the island stay put when it's
+            // switched off; with Claude there it goes back (`waveSlot`).
+            var leading: CGFloat = hasMusicActivity ? s.album : 0
+            if hasPomodoroActivity { leading += (leading > 0 ? s.gap : 0) + pomodoroSlot }
+            let trailing = hasClaudeActivity ? waveSlot + s.album + statusSlot : s.wave
+            // Claude's icon alone: as much on the left as it takes on the
+            // right, so the island stays even about the camera.
+            return ((leading > 0 ? leading : trailing) + g, trailing + g)
         }
         if hasClaudeActivity {
-            // Claude solo: the dot glyph moves to the *left* of the camera and
-            // the status word sits on the *right*, so the two straddle the
-            // cutout instead of crowding together on one side. The glyph takes
-            // the album's footprint (not the smaller split-view dots) so it
-            // lands in exactly the spot the album cover occupies in music mode.
-            // A running timer follows the word on the right.
-            let word = Self.textWidth(collapsedStatusText)
-            var trailing = word
-            if pomodoroOnTrailingSide {
-                trailing += (trailing > 0 ? s.gap : 0) + pomodoroSlot
-            }
-            return (s.album + g, trailing > 0 ? trailing + g : s.minSide)
+            // Claude solo with its status word: the icon sits to the *left* of
+            // the camera, in the album's footprint, and the word on the
+            // *right*, so the two straddle the cutout instead of crowding
+            // together on one side. A running timer follows the word.
+            var trailing = Self.textWidth(collapsedStatusText)
+            if pomodoroOnTrailingSide { trailing += s.gap + pomodoroSlot }
+            return (s.album + g, trailing + g)
         }
         if hasPomodoroActivity {
             // Timer solo: same straddle as Claude solo — the timer glyph in the
             // album's footprint on the left, the clock on the right.
             return (s.album + g, pomodoroClockWidth + g)
         }
-        if hasMusicActivity {
-            // The waveform's seat on the right is held whether or not the bars
-            // are drawn, so the album and the island stay exactly put when the
-            // waveform is switched off — see `waveSlot`.
-            return (s.album + g, s.wave + g)
-        }
         return (s.minSide, s.minSide)   // resting
     }
 
-    /// The waveform's share of the music cluster — the gap plus the bars, or
-    /// nothing when the bars are switched off.
-    ///
-    /// Only the music-solo layout holds the empty seat (see `collapsedSideWidths`),
-    /// where album and waveform straddle the camera and the seat is what keeps
-    /// the two sides even. In the split layout Claude already sits on the other
-    /// side, so an empty seat is just 31pt of dead air between the album and the
-    /// housing: it goes back and the island narrows with it.
-    private var waveSlot: CGFloat {
-        showsWaveform ? CollapsedSize.gap + CollapsedSize.wave : 0
+    /// The waveform's share of Claude's side — the bars and the hairline after
+    /// them, or nothing without music or with the bars switched off. Without
+    /// Claude the seat is held either way (see `collapsedSideWidths`): it
+    /// keeps the album and the island even about the camera. With Claude
+    /// there an empty seat is only dead air by the housing.
+    var waveSlot: CGFloat {
+        hasMusicActivity && showsWaveform
+            ? CollapsedSize.wave + 2 * CollapsedSize.dividerGap + IslandFloat.divider.width : 0
     }
 
     /// The timer's compact cluster on the trailing side: a small glyph, a gap,
@@ -4007,7 +3995,14 @@ final class NotchViewModel: ObservableObject {
         claudeState == .working && claudeActivity == nil
     }
 
-    /// The word for the collapsed notch. During the no-tool reasoning phase it's
+    /// What the closed island writes beside Claude's icon: nothing, unless
+    /// it's asked to (`AppSettings.showStatusWords`).
+    var collapsedStatusText: String {
+        settings.showStatusWords ? collapsedStatusWord : ""
+    }
+
+    /// The word for the collapsed notch; without it on screen, still what
+    /// VoiceOver says for the icon. During the no-tool reasoning phase it's
     /// an honest "Thinking"; once a tool is actually running it becomes the same
     /// rotating word the expanded panel shows (`workingWord`) — "Coalescing",
     /// "Percolating", … — so the label stays truthful about the phase while the
@@ -4015,7 +4010,7 @@ final class NotchViewModel: ObservableObject {
     /// the per-tool action (that changes every tool call); the rotating word
     /// turns over on a slow 15s timer, so the occasional resize is gentle, not
     /// churn. The expanded view shows the detailed "Editing …" line separately.
-    var collapsedStatusText: String {
+    var collapsedStatusWord: String {
         switch claudeState {
         case .working:
             // No clock on the working word, in either phase. Hooks are silent

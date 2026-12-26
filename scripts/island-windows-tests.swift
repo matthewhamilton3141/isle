@@ -246,7 +246,7 @@ func floatingChecks(_ w: NotchWindow, vm: NotchViewModel, island: IslandPresenta
         check(pill.claude != nil && pill.music == nil && !pill.isBead, "\(name), Claude working: a capsule with Claude's cluster")
         check(reported.panel.size == pill.size && pill.size.height == IslandFloat.pillHeight, "\(name), capsule: as wide as what it holds, and the capsule's height",
               "\(reported.panel) vs \(pill.size)")
-        check(reported.panel.width > IslandFloat.bead.width, "\(name), capsule: wider than the bead")
+        check(reported.panel.height > IslandFloat.bead.height, "\(name), capsule: taller than the bead")
         checkDrawn("\(name), capsule", shadow: black)
 
         island.setHovering(true)
