@@ -63,7 +63,7 @@ do {
           "Prism's look is Prism's own numbers, with no edge light")
     check(PanelBackground.prism.look == p && PanelBackground.mu.look == m && PanelBackground.stored("mu") == .mu, "each mode has its own")
     check(m.sideLip < p.sideLip && m.lip < p.lip && m.rim < p.rim, "Mu's border is thinner")
-    check(m.edgeTint < p.edgeTint && m.lipTint < p.lipTint && m.lightest > p.lightest, "its glass clearer")
+    check(m.edgeTint < p.edgeTint && m.lipTint < p.lipTint, "its walls and lip clearer")
     check(m.spreadAcross < p.spreadAcross && m.spreadDown < p.spreadDown, "its black round the camera tighter")
     // White text on what a white window comes out as behind the content.
     for (name, look) in [("Prism", p), ("Mu", m)] {
@@ -72,7 +72,7 @@ do {
     }
     // 12: `ClaudePanelLayout.wingClearance`, which is SwiftUI's.
     check(IslandPrism.spreadSide + m.spreadAcross < 12 && IslandPrism.spreadFoot + m.spreadDown <= 4, "Mu's black ends before the wings and the content start")
-    check(p.edgeLight == 0 && m.edgeLight > 0, "the shine is Mu's alone")
+    check(p.edgeLight == 0 && m.edgeLight > 0 && p.gloss == 0 && m.gloss > 0, "the shine is Mu's alone")
     check(IslandPrism.horizonStops(m).first!.alpha == m.edgeTint && IslandPrism.horizonStops(m).last!.alpha == m.lipTint, "Mu's horizon runs from its walls' shade to its lip's")
     let housing = CGSize(width: 185, height: 32), e = IslandPrism.spreadExtent(housing: housing, look: m)
     check(IslandPrism.spreadAlpha(x: 0, y: 16, housing: housing, look: m) == 1 && IslandPrism.spreadAlpha(x: e.width / 2, y: 8, housing: housing, look: m) == 0, "black over the camera, gone at its own reach")

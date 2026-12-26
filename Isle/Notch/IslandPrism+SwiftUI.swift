@@ -436,11 +436,11 @@ struct PrismPaneInsets: Equatable {
 
 /// The crystal's edge: a thin bright line just inside the outline and a
 /// fainter one deeper in, the two faces of a thick piece of glass, with the
-/// light gathered in two places along the way, over a rim in the bright
-/// colours of the flow (`PrismFlow`).
-/// A cover's own colours (`colors`) glow softly in the glass
-/// behind it; with none it is clear, whatever the accent is, since an accent
-/// as muted as slate made it a grey line (Matthew, 2026-12-25).
+/// light gathered in two places along the way. The rim is in the cover's own
+/// colours (`colors`), with a soft glow of them in the glass behind it
+/// ("the rim should match the album colours more"); with no cover it is the
+/// blue and teal of the flow (`PrismFlow`), whatever the accent is, since an
+/// accent as muted as slate made it a grey line (Matthew, 2026-12-25).
 ///
 /// The bright places slide along as the panel opens, as a reflection does
 /// when glass turns: they follow the open itself (`progress`), so nothing
@@ -462,11 +462,16 @@ struct PrismEdgeLight: View {
             if !colors.isEmpty {
                 shape.stroke(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing), lineWidth: 12)
                     .blur(radius: 4)
-                    .opacity(0.32)
+                    .opacity(0.36)
             }
-            PrismFlow(progress: progress)
-                .mask { shape.stroke(.white, lineWidth: 8).blur(radius: 1.6) }
-                .opacity(0.6)
+            Group {
+                if colors.isEmpty {
+                    PrismFlow(progress: progress).opacity(0.6)
+                } else {
+                    LinearGradient(stops: cover, startPoint: .leading, endPoint: .trailing).opacity(0.62)
+                }
+            }
+            .mask { shape.stroke(.white, lineWidth: 8).blur(radius: 1.6) }
             // Its middle, where the light is still white.
             shape.stroke(.white, lineWidth: 4)
                 .blur(radius: 1)
@@ -501,6 +506,16 @@ struct PrismEdgeLight: View {
         return [(0.24 + turn, 0.13, 1), (0.84 + turn, 0.09, 0.8)]
     }
 
+    /// The cover's colours along the rim and back. Only its own: no hue a
+    /// cover doesn't have.
+    private var cover: [Gradient.Stop] {
+        let run = colors + colors.dropLast().reversed()
+        let turn = (min(progress, 1.2) - 1) * 0.5
+        return run.enumerated().map { i, color in
+            .init(color: color, location: Double(i) / Double(max(run.count - 1, 1)) + turn)
+        }
+    }
+
     /// Where the light falls, left to right: `rest` between the two.
     private func glints(rest: Double, narrow: Double = 1) -> some View {
         let stops = (0...48).map { i -> Gradient.Stop in
@@ -512,9 +527,50 @@ struct PrismEdgeLight: View {
     }
 }
 
-/// The colour on the rim, cut from a picture of colour flowing through
-/// glass: long soft curves from blue through teal and mint, with a crease or
-/// two where it folds over in coral and ink.
+/// The reflection in Mu's pane: light from above on polished glass, one
+/// broad sheen that grows toward a curved edge and stops there, and a
+/// little of the cover's colour coming back off the far corner. Drawn over
+/// the cap and under the camera's black and everything the panel shows. It
+/// slides into place as the panel opens (`progress`), then rests.
+///
+/// Matthew asked for "shiny reflection" and not "grainy transparency".
+/// Straight stripes had been tried ("not really what i meant by shine").
+struct PrismGloss: View {
+    /// The sheen at its edge, as white.
+    var strength: Double
+    /// The cover's colours; empty with none.
+    var colors: [Color]
+    var progress: Double = 1
+
+    var body: some View {
+        GeometryReader { proxy in
+            let w = proxy.size.width, h = proxy.size.height
+            let turn = min(progress, 1.2) - 1, across = w * 1.5
+            ZStack {
+                if let color = colors.first {
+                    EllipticalGradient(colors: [color, color.opacity(0.3), .clear], center: UnitPoint(x: 0.95 + turn, y: 1.15),
+                                       startRadiusFraction: 0, endRadiusFraction: 0.6)
+                }
+                Circle()
+                    .fill(RadialGradient(
+                        stops: [.init(color: .clear, location: 0.62), .init(color: .white.opacity(0.35), location: 0.86), .init(color: .white, location: 1)],
+                        center: .center, startRadius: 0, endRadius: across / 2
+                    ))
+                    .frame(width: across, height: across)
+                    .blur(radius: 1)
+                    .position(x: w * (0.12 + turn), y: h * 0.86 - across / 2)
+                    .mask { LinearGradient(colors: [.white.opacity(0.2), .white, .white.opacity(0.5)], startPoint: .leading, endPoint: .trailing) }
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+        .opacity(strength)
+        .allowsHitTesting(false)
+    }
+}
+
+/// The colour on the rim with no cover, cut from a picture of colour flowing
+/// through glass: long soft curves from blue through teal and mint.
 ///
 /// A still picture, made once. It drifts into place as the panel opens
 /// (`progress`), as a reflection does when glass turns, and then rests.
@@ -540,14 +596,14 @@ struct PrismFlow: View {
         }
     }
 
-    private static let picture = make(IslandPrism.flowBright)
+    private static let picture = make()
 
-    private static func make(_ palette: IslandPrism.FlowPalette) -> CGImage? {
+    private static func make() -> CGImage? {
         let width = 400, height = 200
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
         for row in 0..<height {
             for column in 0..<width {
-                let c = IslandPrism.flowColor(x: Double(column) / Double(height), y: Double(row) / Double(height), in: palette)
+                let c = IslandPrism.flowColor(x: Double(column) / Double(height), y: Double(row) / Double(height))
                 let at = (row * width + column) * 4
                 pixels[at] = UInt8(c.r * 255); pixels[at + 1] = UInt8(c.g * 255); pixels[at + 2] = UInt8(c.b * 255)
             }

@@ -3017,10 +3017,12 @@ Prism keeps its own numbers, and a test holds it to them.
 The shine follows two pictures Matthew sent: a crystal ("make it like less
 intense") for the double rim, and iridescent folded glass ("not a ribbon
 specifically, but like that effect") for the colour. The colour is on the
-rim alone, cut from one still picture (`PrismFlow`) that drifts into place with
-the open and then rests. It ran through the pane as well for a build, folds and
-all; Matthew liked the rim and found the inside "really weird", so the pane is
-clear glass.
+rim alone, and it is the cover's; with no cover, blue and teal. It ran through
+the pane as well for a build, folds and all, and Matthew found the inside
+"really weird". Nor did he want bare glass ("not just grainy transparency, I
+want shiny reflection"): the cap is deep enough that what is behind doesn't
+show as grain, and one curved sheen lies over it (`PrismGloss`), sliding into
+place with the open and then still.
 
 ## Parked — pending research
 
