@@ -300,6 +300,23 @@ final class NotchWindow: NSPanel {
         didSet { syncGlass() }
     }
 
+    /// Fades the panel out, its glass with it, and takes both off screen.
+    ///
+    /// Through `setValue`, not `animator().alphaValue = 0`: `animator()` is a
+    /// proxy that only looks like this class, and Swift calls the override
+    /// above on it directly, which reads the proxy as if it were a window
+    /// and crashes (24 Dec, putting a torn face back). By key it goes
+    /// through the Objective-C runtime, which the proxy does answer.
+    func fadeOut(over duration: TimeInterval, then completion: @escaping () -> Void = {}) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            (animator() as NSObject).setValue(CGFloat(0), forKey: "alphaValue")
+        } completionHandler: {
+            self.orderOut(nil)
+            completion()
+        }
+    }
+
     override var level: NSWindow.Level {
         didSet { syncGlass() }
     }

@@ -2902,6 +2902,44 @@ blocked session pinned, the list).
 **Order.** M19 first, since it's small and was a live bug. Then M21 as the
 bigger bet.
 
+## 2.0 — Tear-off faces · built (`feature/tear-off-faces`), accepted 2026-12-24
+
+Drag Music's tile off Home and it becomes a floating capsule of its own, while
+the island on the notch keeps everything else. First of three for 2.0; then the
+prompt bar, then reviewing what Claude changed.
+
+- **Off:** drag the tile more than 14pt. A click still opens the face, and a
+  still hold still takes the whole island.
+- **What moves:** the main island loses Music's tile, its swipe stop and its
+  side of the closed pill. The capsule shows only Music: no Home, no toasts, no
+  file drops, and no Claude alert opens it.
+- **Back:** drop it on the notch (or on the main island, if that's floating),
+  or choose Return Island to Notch.
+- **Remembered** per display as `<display>|music` in `isle.islandOffsets`. If
+  the mode or the other faces go, Music goes back to the main island until
+  they return.
+- **How:** `IslandScope` on each `IslandPresentation`; `IslandPick` for which
+  island the pointer is on; `NotchViewModel.tornFaces` for what the main one
+  leaves out. Tests: `scripts/test-tear-off.sh`, `test-island-placement.sh`.
+
+**Fixed:** the first build crashed as Music was dropped back on the notch (the
+fade; see `NotchWindow.fadeOut`). The test now drives the real controller.
+
+**Playbar:** a click no longer seeks, only a drag along it (`ScrubDrag`), and a
+hold on it (or the volume slider) no longer lifts the island (`OwnPress`).
+
+**Opening by accident:** the hover zone reached 14pt below the notch, over the
+top of a browser's tabs. It now starts 8pt inside the notch, the closed island
+takes no clicks outside itself, and a tab let go over it doesn't open it
+(`HoverZone`, `ArrivalGate`). Still no delay.
+
+**Prism's top corners:** the lens drew a dark crease in each, where its outline
+turned out into the flare. The glass now runs straight up past the screen's top
+edge; the flare is only in the clip (`IslandGlassOutline`).
+
+**Not verified:** two displays, and dropping it on a floating main island. **To decide:** whether Claude, Pomodoro and Agenda
+can be torn off too, and what tells people a tile can be dragged.
+
 ## Parked — pending research
 
 ### Scheduled Prompts

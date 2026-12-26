@@ -258,6 +258,97 @@ do {
     check(IslandHold.Kind.drag.timing == nil, "a plain drag is never timed")
 }
 
+print("Hold: a tile whose face can go off on its own")
+
+do {
+    let tile = IslandHold.Kind.tear(.music, floating: false)
+    var hold = IslandHold()
+    _ = hold.down(kind: tile, at: press, time: 10)
+    check(hold.up(at: press, time: 10.1) == Outcome(), "a click on it is still the tile's click")
+    _ = hold.down(kind: tile, at: press, time: 20)
+    let near = CGPoint(x: press.x + 10, y: press.y), far = CGPoint(x: press.x + 20, y: press.y - 5)
+    check(hold.moved(to: near, time: 20.05) == Outcome() && hold.deadline == nil, "a slip of 10pt tears nothing, and is no longer a hold")
+    check(hold.up(at: near, time: 20.1) == Outcome(), "let go there, it's the tile's still")
+    _ = hold.down(kind: tile, at: press, time: 30)
+    _ = hold.moved(to: near, time: 30.05)
+    let torn = hold.moved(to: far, time: 30.1)
+    check(torn == Outcome(verdict: .swallow, actions: [.torn(.music, at: press), .carried(to: far)]), "past 14pt its face comes off, by where it was pressed", "\(torn)")
+    check(hold.up(at: far, time: 30.4) == Outcome(verdict: .cancelPress, actions: [.dropped(at: far)]), "and is put down on release, which the tile doesn't take for a click")
+    _ = hold.down(kind: tile, at: press, time: 40)
+    check(hold.tick(time: 40.25, pointer: press, buttonDown: true).actions == [.traceBegan(run: 1.1)], "held still, the line runs as anywhere else")
+    var both = hold
+    check(both.tick(time: 41.35, pointer: press, buttonDown: true).actions == [.lifted(at: press)], "and takes the whole island")
+    let mid = hold.moved(to: far, time: 40.6)
+    check(mid.actions == [.traceCancelled, .torn(.music, at: press), .carried(to: far)], "dragged off mid-line, the line goes and the face comes off", "\(mid)")
+    _ = hold.up(at: far, time: 40.8)
+    _ = hold.down(kind: tile, at: press, time: 50)
+    _ = hold.tick(time: 50.25, pointer: press, buttonDown: true)
+    check(hold.moved(to: near, time: 50.3).actions == [.traceCancelled] && hold.up(at: near, time: 50.4).verdict == .cancelPress, "a line that ran, then a slip: not a click")
+    check(IslandHold.Kind.tear(.music, floating: true).timing?.run == 0.2, "off the notch the hold is the short one")
+}
+
+print("Scope: what can be torn off, and what the pointer is on")
+
+do {
+    check(IslandScope.canTear(.music, offered: [.music, .claude]), "Music, with Claude left")
+    check(!IslandScope.canTear(.music, offered: [.music]), "not the only face")
+    check(!IslandScope.canTear(.music, offered: [.music, .shelf]), "nor with only the shelf left, which can empty")
+    check(!IslandScope.canTear(.music, offered: [.claude, .agenda]), "nor one that isn't offered")
+    check(!IslandScope.canTear(.claude, offered: [.music, .claude]), "nor Claude, for now")
+    check(IslandScope.main.placeKey(display: "D") == "D" && IslandScope.face(.music).placeKey(display: "D") == "D|music", "the main island's place keeps its old key")
+
+    func at(_ r: CGRect, hovering: Bool = false, torn: Bool = false) -> IslandPick.Candidate {
+        .init(drawn: r, open: r.insetBy(dx: 0, dy: -8), stayOpen: r.insetBy(dx: -16, dy: -24), hovering: hovering, torn: torn)
+    }
+    let main = CGRect(x: 600, y: 868, width: 300, height: 32), pill = CGRect(x: 100, y: 400, width: 200, height: 40)
+    check(IslandPick.index(at: CGPoint(x: 700, y: 880), among: [at(main), at(pill, torn: true)]) == 0, "over the main island: it")
+    check(IslandPick.index(at: CGPoint(x: 150, y: 420), among: [at(main), at(pill, torn: true)]) == 1, "over the torn one: it")
+    check(IslandPick.index(at: CGPoint(x: 330, y: 420), among: [at(main), at(pill, torn: true)]) == 1, "near the torn one: it, for the swell")
+    let panel = CGRect(x: 490, y: 750, width: 520, height: 150), under = CGRect(x: 520, y: 760, width: 200, height: 40)
+    check(IslandPick.index(at: CGPoint(x: 600, y: 780), among: [at(panel, hovering: true), at(under, torn: true)]) == 0, "an open panel keeps the pointer over a capsule lying under it")
+    check(IslandPick.index(at: CGPoint(x: 600, y: 780), among: [at(panel), at(under, torn: true)]) == 1, "neither open: the torn one")
+    check(IslandPick.index(at: .zero, among: []) == nil, "none: none")
+}
+
+print("Playbar: only a drag along it moves the song")
+
+do {
+    var s = ScrubDrag()
+    check(s.moved(.zero, x: 100, width: 200) == nil && !s.ended(), "a click: nothing")
+    check(s.moved(CGSize(width: 4, height: 0), x: 104, width: 200) == nil && !s.ended(), "a click that slips 4pt: nothing")
+    check(s.moved(CGSize(width: 10, height: 2), x: 110, width: 200) == 0.55 && s.moved(CGSize(width: 0, height: 40), x: 100, width: 200) == 0.5 && s.ended(), "a drag along it scrubs, and may wander off it")
+    check(s.moved(CGSize(width: 3, height: 9), x: 103, width: 200) == nil && s.moved(CGSize(width: 60, height: 9), x: 160, width: 200) == nil && !s.ended(), "one that sets off up or down doesn't, wherever it goes")
+    check(s.moved(CGSize(width: 0, height: 100_000), x: 100, width: 200) == nil && !s.ended(), "nor the release that ends a carry")
+    check(s.moved(CGSize(width: 500, height: 0), x: 600, width: 200) == 1 && s.moved(CGSize(width: -500, height: 0), x: -400, width: 200) == 0 && s.ended(), "kept to the song's ends")
+}
+
+print("Hover: the notch opens for a pointer in it, not for the tabs under it")
+
+do {
+    // A 14-inch MacBook Pro: the screen 982 tall, the notch 32, a maximised
+    // window's top at 33 down. A closed island 380 wide.
+    let top: CGFloat = 982, island = CGRect(x: 566, y: top - 32, width: 380, height: 32)
+    let zone = HoverZone.open(island, floating: false)
+    func down(_ y: CGFloat) -> Bool { zone.contains(CGPoint(x: 756, y: top - y)) }
+    check((33...80).allSatisfy { !down(CGFloat($0)) }, "nowhere in a window's tabs, from its first point down")
+    check(!down(31) && !down(25), "nor just over the edge, reaching for one")
+    check(down(23) && down(10) && down(1), "in the notch, yes")
+    check(down(0), "and hard against the top of the screen")
+    check(!zone.contains(CGPoint(x: 560, y: top - 5)), "not beside it")
+    let pill = CGRect(x: 100, y: 400, width: 200, height: 40)
+    check(HoverZone.open(pill, floating: true) == pill, "off the notch: the capsule itself")
+    check(HoverZone.drop(island, floating: false).contains(CGPoint(x: 756, y: top - 45)), "a file drag still has its lip")
+    check(HoverZone.clickPad(open: false) == 0, "closed, it takes no click outside itself")
+
+    var gate = ArrivalGate()
+    check(gate.mayOpen(inZone: true), "an arrival opens it at once")
+    gate.pressEnded(overIsland: true)
+    check(!gate.mayOpen(inZone: true) && !gate.mayOpen(inZone: true), "a tab let go over it doesn't, however long it stays")
+    check(!gate.mayOpen(inZone: false) && gate.mayOpen(inZone: true), "leave and come back, and it does")
+    gate.pressEnded(overIsland: true); gate.pressEnded(overIsland: false)
+    check(gate.mayOpen(inZone: true), "a press ended elsewhere since: an arrival again")
+}
+
 print("Hold: never left carrying")
 
 do {

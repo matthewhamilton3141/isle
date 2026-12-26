@@ -36,6 +36,9 @@ struct ExpandedNotchView: View {
     /// (see `musicBody`'s `onDisappear`).
     @State private var showsOutputs = false
 
+    /// The press on the playbar, if there is one.
+    @State private var scrub = ScrubDrag()
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// With Prism's ribbon along the lip (`IslandPrism.showsRibbon`), it is
     /// the waveform, and the bars in the corner would be the same thing
@@ -60,8 +63,8 @@ struct ExpandedNotchView: View {
             // old place fades out as the new one fades in. A swipe lands
             // without either: its faces are already where they belong (see
             // `FacePager.settle`).
-            .animation(reduceMotion ? Self.crossDissolve : .tileMorph, value: viewModel.expandedPlace == .home)
-            .animation(Self.crossDissolve, value: viewModel.expandedPlace)
+            .animation(reduceMotion ? Self.crossDissolve : .tileMorph, value: island.place == .home)
+            .animation(Self.crossDissolve, value: island.place)
             .animation(.easeInOut(duration: 0.2), value: dropPayload != nil)
             // The waveform, on the Music face only: the other faces are about
             // something else, and a row of paused dots in their corner was
@@ -109,7 +112,7 @@ struct ExpandedNotchView: View {
     /// The Music face's waveform: on that face alone, with a track to draw
     /// and the setting on.
     private var showsCornerWaveform: Bool {
-        !hasRibbon && media.hasTrack && viewModel.showsWaveform && viewModel.expandedPlace == .face(.music) && dropPayload == nil
+        !hasRibbon && media.hasTrack && viewModel.showsWaveform && island.place == .face(.music) && dropPayload == nil
     }
 
     /// What the title and the outputs header keep clear on their right for
@@ -132,9 +135,9 @@ struct ExpandedNotchView: View {
 
     @ViewBuilder
     private var place: some View {
-        switch viewModel.expandedPlace {
+        switch island.place {
         case .home:
-            HomeGridView(viewModel: viewModel, palette: palette)
+            HomeGridView(viewModel: viewModel, island: island, palette: palette)
                 .transition(reduceMotion ? .opacity : .homeGridAway)
         case .face(let tab):
             FaceCarousel(pager: island.pager, face: tab, height: neighborHeight) { face in
@@ -158,7 +161,7 @@ struct ExpandedNotchView: View {
     /// Motion just cross-fade.
     private func faceTransition(_ tab: IsleTab) -> AnyTransition {
         let tabs = viewModel.availableTabs
-        guard !reduceMotion, tabs.count > 1, let index = tabs.firstIndex(of: tab) else { return .opacity }
+        guard !reduceMotion, island.showsHome, let index = tabs.firstIndex(of: tab) else { return .opacity }
         let band = island.metrics?.notchSize.height ?? NotchMetrics.fallbackNotchSize.height
         return .faceFromTile(HomeTileSlot(
             index: index,
@@ -404,6 +407,7 @@ struct ExpandedNotchView: View {
                     .gesture(dragGesture(width: proxy.size.width))
                 }
                 .frame(height: 10)
+                .ownsPress("playbar")
 
                 HStack {
                     Text(TimeFormatter.string(from: elapsed))
@@ -421,10 +425,13 @@ struct ExpandedNotchView: View {
     private func dragGesture(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard width > 0 else { return }
-                viewModel.scrubTarget = min(max(0, value.location.x / width), 1)
+                // A click, or a press that's carrying the island, isn't a
+                // scrub (`ScrubDrag`).
+                guard let target = scrub.moved(value.translation, x: value.location.x, width: width) else { return }
+                viewModel.scrubTarget = target
             }
             .onEnded { _ in
+                guard scrub.ended() else { return }
                 // Seek once on release rather than on every sample — issuing
                 // a seek per drag event makes the source app stutter badly.
                 viewModel.commitScrub()
@@ -801,6 +808,7 @@ private struct OutputVolumeSlider: View {
                     }
             )
         }
+        .ownsPress("volume")
         .opacity(state.canSetLevel ? 1 : 0.4)
         .allowsHitTesting(state.canSetLevel)
         .accessibilityElement()

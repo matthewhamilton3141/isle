@@ -25,6 +25,8 @@ import SwiftUI
 
 struct HomeGridView: View {
     @ObservedObject var viewModel: NotchViewModel
+    /// Told where the tiles are, for a press that drags one off (`IslandScope`).
+    let island: IslandPresentation
     var palette: ArtworkPalette
 
     static let tileGap: CGFloat = 8
@@ -45,6 +47,12 @@ struct HomeGridView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.title)
                 .hoverGrow()
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .global)
+                } action: { frame in
+                    island.tileFrames[tab] = frame
+                }
+                .onDisappear { island.tileFrames[tab] = nil }
             }
         }
         // The middle tiles run under the camera cutout, whose hardware edge

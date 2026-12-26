@@ -22,6 +22,12 @@
 //  click-through, drops — asks the window's frame and the drawn rect, never
 //  the screen's top edge.
 //
+//  A face can be torn off onto an island of its own (`IslandScope`): dragged
+//  off its tile on Home, it's one more panel on the same screen, always off
+//  the notch, showing that face alone. So a screen has one main island and
+//  at most one more for a torn face, and the pointer is dealt with by the
+//  island it's on rather than by the screen's (`IslandPick`).
+//
 
 import AppKit
 import SwiftUI
@@ -75,7 +81,20 @@ final class NotchWindowController {
     /// as a display stays plugged in, which is what lets a re-sync reuse the
     /// existing panel (and so keep its marquee and equalizer phases) rather
     /// than rebuild it.
-    private var islands: [CGDirectDisplayID: Island] = [:]
+    ///
+    /// By display and by what they show: the main island, and one for a face
+    /// torn off it.
+    private var islands: [IslandKey: Island] = [:]
+
+    struct IslandKey: Hashable {
+        var display: CGDirectDisplayID
+        var scope: IslandScope = .main
+    }
+
+    /// The main islands, one per screen.
+    private var mainIslands: [Island] { islands.filter { $0.key.scope.isMain }.map(\.value) }
+
+    private func mainIsland(_ id: CGDirectDisplayID) -> Island? { islands[IslandKey(display: id)] }
 
     private var screenObserver: (any NSObjectProtocol)?
     private var pointerMonitor: Any?
@@ -86,8 +105,8 @@ final class NotchWindowController {
     /// `syncIslands`. Run as soon as everything has collapsed.
     private var syncDeferred = false
 
-    private let viewModel = NotchViewModel()
-    private let settings = AppSettings.shared
+    private let viewModel: NotchViewModel
+    private let settings: AppSettings
 
     /// Whether a file drag is under way, read off the same global monitor
     /// as the hover — see `FileDrop.swift`.
@@ -116,7 +135,9 @@ final class NotchWindowController {
     /// model owns it; this is the only way out.
     var audioLevels: SystemAudioLevels { viewModel.audioLevelSource }
 
-    init() {
+    init(viewModel: NotchViewModel? = nil, settings: AppSettings = .shared) {
+        self.settings = settings
+        self.viewModel = viewModel ?? NotchViewModel(settings: settings)
         observeScreenChanges()
         observeDisplayScope()
         fileDrag.onChange = { [weak self] inFlight in
@@ -125,7 +146,8 @@ final class NotchWindowController {
         observeComposing()
         observeReduceMotion()
         observeSettingsChanges()
-        shortcuts = NotchShortcuts(viewModel: viewModel, host: self)
+        observeOfferedFaces()
+        shortcuts = NotchShortcuts(viewModel: self.viewModel, host: self)
     }
 
     deinit {
@@ -145,6 +167,36 @@ final class NotchWindowController {
             NotificationCenter.default.removeObserver(observer)
         }
     }
+
+    #if DEBUG
+    /// For scripts/test-tear-off.sh: the real islands and the real wiring,
+    /// with nothing to see, click or press. The windows are transparent and
+    /// pass the mouse through, and no pointer monitor, player, audio tap,
+    /// watcher or global shortcut starts.
+    private(set) var runsUnseen = false
+
+    func showUnseen() {
+        runsUnseen = true
+        isRunning = true
+        syncIslands()
+    }
+
+    /// The parts of one island a test drives and reads.
+    struct UnseenIsland {
+        let window: NotchWindow
+        let presentation: IslandPresentation
+        let carry: IslandCarry
+        let hosting: NotchHostingView<NotchRootView>
+        let drawn: CGRect?
+    }
+
+    func unseenIsland(_ scope: IslandScope) -> UnseenIsland? {
+        islands.first { $0.key.scope == scope }.map { _, island in
+            UnseenIsland(window: island.window, presentation: island.presentation, carry: island.carry,
+                         hosting: island.hosting, drawn: drawnRectInScreen(island))
+        }
+    }
+    #endif
 
     // MARK: - Lifecycle
 
@@ -231,34 +283,60 @@ final class NotchWindowController {
             return
         }
 
-        var wanted = Set<CGDirectDisplayID>()
+        var wanted = Set<IslandKey>()
 
         for screen in screens {
             guard let id = Self.displayID(of: screen) else { continue }
-            wanted.insert(id)
-
             let metrics = NotchMetrics(screen: screen)
-            if let island = islands[id] {
-                island.screen = screen
-                island.presentation.metrics = metrics
-                island.carry.place(rememberedPlacement(for: id, on: metrics))
-                island.window.orderFrontRegardless()
-            } else {
-                makeIsland(id: id, screen: screen, metrics: metrics)
+            // The main island, then any face torn off and left on this
+            // display — if it can still be: its mode may have been switched
+            // off, or the others, leaving nothing for the main island.
+            let torn = IslandScope.tearable
+                .filter { IslandScope.canTear($0, offered: viewModel.offeredTabs) }
+                .map(IslandScope.face)
+            for scope in [.main] + torn {
+                let key = IslandKey(display: id, scope: scope)
+                let placement = rememberedPlacement(for: key, on: metrics)
+                // A torn face with no place of its own isn't torn. One
+                // screen at most has it.
+                guard scope.isMain || (placement.isFloating && !wanted.contains { $0.scope == scope }) else { continue }
+                wanted.insert(key)
+                if let island = islands[key] {
+                    island.screen = screen
+                    island.presentation.metrics = metrics
+                    island.carry.place(placement)
+                    island.window.orderFrontRegardless()
+                } else {
+                    makeIsland(key: key, screen: screen, metrics: metrics, placement: placement)
+                }
             }
         }
 
-        for (id, island) in islands where !wanted.contains(id) {
-            island.carry.cancel()
-            island.presentation.endDrop(collapse: false)
-            island.presentation.setHovering(false)
-            island.window.orderOut(nil)
-            islands.removeValue(forKey: id)
+        for key in islands.keys where !wanted.contains(key) {
+            removeIsland(key)
         }
+        noteTornFaces()
     }
 
-    private func makeIsland(id: CGDirectDisplayID, screen: NSScreen, metrics: NotchMetrics) {
-        let presentation = IslandPresentation(content: viewModel)
+    private func removeIsland(_ key: IslandKey) {
+        guard let island = islands[key] else { return }
+        island.carry.cancel()
+        island.presentation.endDrop(collapse: false)
+        island.presentation.setHovering(false)
+        island.window.orderOut(nil)
+        islands.removeValue(forKey: key)
+    }
+
+    /// Tells the content which faces are off on their own, from the islands
+    /// there are.
+    private func noteTornFaces() {
+        viewModel.setTornFaces(Set(islands.keys.compactMap(\.scope.face)))
+    }
+
+    /// `placement` is where it's put before it's first shown.
+    private func makeIsland(key: IslandKey, screen: NSScreen, metrics: NotchMetrics, placement: IslandPlacement) {
+        let id = key.display
+        let presentation = IslandPresentation(content: viewModel, scope: key.scope)
         presentation.metrics = metrics
         // A hover (or a shortcut's hold) is the user going to the island,
         // which the shortcuts read (`islandPresence`).
@@ -279,7 +357,7 @@ final class NotchWindowController {
         presentation.$isHeldOpen
             .removeDuplicates()
             .filter { !$0 }
-            .sink { [weak self] _ in self?.settingsPreview.released(id) }
+            .sink { [weak self] _ in if key.scope.isMain { self?.settingsPreview.released(id) } }
             .store(in: &cancellables)
 
         let (window, hosting) = Self.makePanel(
@@ -287,8 +365,14 @@ final class NotchWindowController {
             presentation: presentation,
             metrics: metrics
         ) { [weak self] rect in
-            self?.updateActiveRect(rect, on: id)
+            self?.updateActiveRect(rect, on: key)
         }
+        #if DEBUG
+        if runsUnseen {
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+        }
+        #endif
         // A two-finger swipe across an open face moves between faces.
         window.scrollInterceptor = { [weak presentation] event in
             presentation?.handleScroll(event) ?? false
@@ -297,9 +381,12 @@ final class NotchWindowController {
         window.buttonInterceptor = { [weak presentation] event in
             presentation?.handleButton(event) ?? false
         }
-        // Files dragged onto the island open the drop face.
-        window.registerForDraggedTypes([.fileURL])
-        window.dropHandler = self
+        // Files dragged onto the island open the drop face — the main one;
+        // a torn face takes none.
+        if key.scope.isMain {
+            window.registerForDraggedTypes([.fileURL])
+            window.dropHandler = self
+        }
         // A click on the island outside the field that has the keys lets it
         // go, as Esc does.
         window.watchClicksOutsideComposeFields(viewModel)
@@ -310,7 +397,7 @@ final class NotchWindowController {
             carry?.handle(event) ?? .pass
         }
         carry.drawnRect = { [weak self] in
-            guard let self, let island = self.islands[id] else { return nil }
+            guard let self, let island = self.islands[key] else { return nil }
             return self.drawnRectInScreen(island)
         }
         // Not while a reply is being typed, nor with files in flight.
@@ -320,14 +407,29 @@ final class NotchWindowController {
         }
         carry.reduceMotion = { [weak self] in self?.reduceMotion ?? false }
         carry.haptic = { [weak self] in self?.playHaptic($0) }
-        carry.onPlaced = { [weak self] placement in self?.remember(placement, for: id) }
-        carry.onArrived = { [weak self] in self?.islandArrived(id) }
-        carry.onClick = { [weak self] click in self?.islandClicked(id, click) }
+        carry.onPlaced = { [weak self] placement in self?.remember(placement, for: key) }
+        carry.onArrived = { [weak self] in self?.islandArrived(key) }
+        carry.onClick = { [weak self] click in self?.islandClicked(key, click) }
+        carry.isOwnPress = { [weak self] point in
+            guard let island = self?.islands[key] else { return false }
+            return island.presentation.ownPresses.contains(
+                island.hosting.topLeftPoint(fromWindow: island.window.convertPoint(fromScreen: point)))
+        }
+        if key.scope.isMain {
+            carry.tearableTile = { [weak self] point in self?.tearableTile(at: point, on: key) }
+            carry.onTear = { [weak self] tab, point in self?.tearOff(tab, from: key, at: point) }
+        } else {
+            carry.merges = { [weak self] pointer, top in self?.mergesOnMain(id, pointer: pointer, top: top) ?? false }
+            carry.onMerge = { [weak self] in self?.merge(key) }
+            carry.closedWidth = { [weak self] in
+                self.map { FloatingPillLayout.pill(for: $0.viewModel, scope: key.scope).size.width }
+            }
+        }
 
         // In the dictionary before the content view is set: SwiftUI can report
         // its first layout during the `contentView` assignment, and the
         // callback above looks the island up by id.
-        islands[id] = Island(
+        islands[key] = Island(
             presentation: presentation,
             window: window,
             hosting: hosting,
@@ -340,9 +442,9 @@ final class NotchWindowController {
         // of its two windows (see `ConstraintPassLog`).
         let describe = { [weak self, weak presentation] () -> String in
             guard let self, let presentation else { return "gone" }
-            return "display \(id) \(presentation.state) hover \(presentation.isHovering) held \(presentation.isHeldOpen)"
+            return "display \(id) \(key.scope) \(presentation.state) hover \(presentation.isHovering) held \(presentation.isHeldOpen)"
                 + " placement \(presentation.placement) opening rise \(presentation.opening.rise) pin \(presentation.opening.pin)"
-                + " face \(self.viewModel.expandedPlace)"
+                + " face \(presentation.place)"
                 + " composing \(self.viewModel.composing.map { "\($0)" } ?? "no") background \(self.viewModel.panelBackground.rawValue)"
         }
         ConstraintPassLog.watch(window, as: "notch panel", describe: describe)
@@ -350,8 +452,81 @@ final class NotchWindowController {
         #endif
 
         window.attachContent(hosting)
-        carry.place(rememberedPlacement(for: id, on: metrics))
+        carry.place(placement)
         window.orderFrontRegardless()
+    }
+
+    // MARK: - Torn faces
+
+    /// The tile under `point` whose face can go off on its own.
+    private func tearableTile(at point: CGPoint, on key: IslandKey) -> IsleTab? {
+        guard let island = islands[key], island.presentation.place == .home else { return nil }
+        let local = island.hosting.topLeftPoint(fromWindow: island.window.convertPoint(fromScreen: point))
+        return island.presentation.tileFrames.first {
+            $0.value.contains(local) && IslandScope.canTear($0.key, offered: viewModel.offeredTabs)
+        }?.key
+    }
+
+    /// `tab`'s tile was dragged off the island `key`: an island of its own
+    /// for it under the pointer, and the one it came off closes. Not
+    /// remembered until it's put down.
+    private func tearOff(_ tab: IsleTab, from key: IslandKey, at point: CGPoint) -> IslandCarry? {
+        guard let source = islands[key], let metrics = source.presentation.metrics else { return nil }
+        let torn = IslandKey(display: key.display, scope: .face(tab))
+        guard islands[torn] == nil else { return nil }
+        let placement = IslandPlacement.floating(anchor: CGPoint(x: point.x, y: point.y + IslandFloat.pillHeight / 2))
+        makeIsland(key: torn, screen: source.screen, metrics: metrics, placement: placement)
+        noteTornFaces()
+        cancelSweepRecheck()
+        source.presentation.setHovering(false)
+        return islands[torn]?.carry
+    }
+
+    /// Whether a torn face let go here goes back: its top within the
+    /// notch's reach, as the island itself would be taken, or the pointer on
+    /// the main island where that's been taken off its notch.
+    private func mergesOnMain(_ id: CGDirectDisplayID, pointer: CGPoint, top: CGPoint) -> Bool {
+        guard let main = mainIsland(id), let bounds = main.presentation.metrics?.placementBounds else { return false }
+        if bounds.captures(top) { return true }
+        guard main.presentation.placement.isFloating, let drawn = drawnRectInScreen(main) else { return false }
+        return drawn.insetBy(dx: -HoverZone.dropLip, dy: -HoverZone.dropLip).contains(pointer)
+    }
+
+    /// A torn face goes back into the main island: forgotten as torn at
+    /// once, so its tile and its part of the pill come back while its own
+    /// capsule fades.
+    private func merge(_ key: IslandKey) {
+        guard let island = islands[key], !key.scope.isMain else { return }
+        remember(.docked, for: key)
+        islands.removeValue(forKey: key)
+        noteTornFaces()
+        // Out of the dictionary, nothing else will end its hover, which the
+        // player polls count.
+        island.presentation.setHovering(false)
+        island.presentation.hover.pointerLeft()
+        island.window.ignoresMouseEvents = true
+        // Kept until it's gone: the press that did this may still be
+        // unwinding through its window and its carry.
+        island.window.fadeOut(over: 0.18) { withExtendedLifetime(island) {} }
+        // After the press that did it is over: this can be inside it.
+        DispatchQueue.main.async { [weak self] in self?.runDeferredSync() }
+    }
+
+    /// A face can only be off on its own while the main island has another:
+    /// the mode or a face switched off in Settings can end that, and
+    /// switched on again can bring it back.
+    private func observeOfferedFaces() {
+        // What `offeredTabs` reads, bar the shelf, which `canTear` ignores.
+        // (On the main queue: `@Published` fires before the value lands.)
+        Publishers.MergeMany(
+            settings.$mode.dropFirst().map { _ in }.eraseToAnyPublisher(),
+            settings.$pomodoroEnabled.dropFirst().map { _ in }.eraseToAnyPublisher(),
+            settings.$showCalendarEvents.dropFirst().map { _ in }.eraseToAnyPublisher(),
+            settings.$showReminders.dropFirst().map { _ in }.eraseToAnyPublisher()
+        )
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.syncIslands() }
+            .store(in: &cancellables)
     }
 
     // MARK: - Off the notch
@@ -365,23 +540,31 @@ final class NotchWindowController {
 
     /// Where the island of display `id` belongs: where it was left, if that
     /// is still somewhere on this screen, else on the notch.
-    private func rememberedPlacement(for id: CGDirectDisplayID, on metrics: NotchMetrics) -> IslandPlacement {
-        guard let key = Self.displayKey(id) else { return .docked }
-        return metrics.placementBounds.placement(restoring: settings.islandOffsets[key])
+    private func rememberedPlacement(for key: IslandKey, on metrics: NotchMetrics) -> IslandPlacement {
+        guard let display = Self.displayKey(key.display) else { return .docked }
+        return metrics.placementBounds.placement(restoring: settings.islandOffsets[key.scope.placeKey(display: display)])
     }
 
     /// The island of display `id` was put down at `placement`.
-    private func remember(_ placement: IslandPlacement, for id: CGDirectDisplayID) {
-        guard let key = Self.displayKey(id), let metrics = islands[id]?.presentation.metrics else { return }
-        settings.islandOffsets[key] = metrics.placementBounds.offset(of: placement)
+    private func remember(_ placement: IslandPlacement, for key: IslandKey) {
+        guard let display = Self.displayKey(key.display), let metrics = islands[key]?.presentation.metrics else { return }
+        var offsets = settings.islandOffsets
+        if key.scope.isMain {
+            offsets[display] = metrics.placementBounds.offset(of: placement)
+        } else {
+            // One place for a torn face, whichever display it was on last.
+            for old in offsets.keys where old.hasSuffix(key.scope.placeKey(display: "")) { offsets[old] = nil }
+            offsets[key.scope.placeKey(display: display)] = metrics.placementBounds.offset(of: placement)
+        }
+        settings.islandOffsets = offsets
     }
 
     /// The window of display `id`'s island has stopped moving after being
     /// put down. It may have moved out from under a pointer that didn't —
     /// going home to the notch, or settling clear of the menu bar — and no
     /// pointer move is coming to say so.
-    private func islandArrived(_ id: CGDirectDisplayID) {
-        guard let island = islands[id] else { return }
+    private func islandArrived(_ key: IslandKey) {
+        guard let island = islands[key] else { return }
         updateClickThrough(island)
         if island.presentation.isHovering, island !== keyIsland, !island.presentation.isHeldOpen,
            let zones = hoverZones(for: island), !zones.stayOpen.contains(NSEvent.mouseLocation) {
@@ -395,8 +578,8 @@ final class NotchWindowController {
     /// grabber, which closes it to its capsule, in place, held compact so
     /// it can be taken somewhere without opening under the pointer; or on
     /// the capsule, which opens it.
-    private func islandClicked(_ id: CGDirectDisplayID, _ click: IslandCarry.Click) {
-        guard let island = islands[id], island.presentation.placement.isFloating else { return }
+    private func islandClicked(_ key: IslandKey, _ click: IslandCarry.Click) {
+        guard let island = islands[key], island.presentation.placement.isFloating else { return }
         let presentation = island.presentation
         switch click {
         case .grabber:
@@ -506,23 +689,14 @@ final class NotchWindowController {
         return CGDisplayMirrorsDisplay(id) != kCGNullDirectDisplay
     }
 
-    private func updateActiveRect(_ rect: CGRect, on id: CGDirectDisplayID) {
-        guard let island = islands[id] else { return }
+    private func updateActiveRect(_ rect: CGRect, on key: IslandKey) {
+        guard let island = islands[key] else { return }
         island.activeRectInView = rect
         island.hosting.activeRect = rect
         updateClickThrough(island)
     }
 
     // MARK: - Hover zones
-
-    /// How far *below* the island the open zone reaches.
-    ///
-    /// Idle, the island collapses to the bare camera cutout: a target flush
-    /// against the top edge of the screen, which the pointer can only approach
-    /// from underneath. The lip meets the pointer on the way up, so a
-    /// deliberate reach opens the panel a moment before landing on the notch
-    /// rather than demanding you hit hardware exactly.
-    private static let openLip: CGFloat = 14
 
     /// How far outside the panel the pointer may stray before it collapses.
     /// Deliberately lopsided: generous below and to the sides, where the
@@ -543,6 +717,9 @@ final class NotchWindowController {
     /// left is a fast *approach* that stopped on the island — which stops
     /// producing events, and so needs asking rather than waiting for.
     private static let sweepRecheck: TimeInterval = 0.08
+
+    /// Keeps a tab or a window let go over the island from opening it.
+    private var arrival = ArrivalGate()
 
     private var lastPointerTimestamp: TimeInterval = 0
 
@@ -597,6 +774,11 @@ final class NotchWindowController {
                     // would have been Isle's own — puts away an island a
                     // shortcut is holding open, as it would a popover.
                     self.closeHeldIsland()
+                case .leftMouseUp:
+                    // Another app's press, ended wherever the pointer is.
+                    let pointer = NSEvent.mouseLocation
+                    let zone = self.island(containing: pointer).flatMap { self.hoverZones(for: $0)?.open }
+                    self.arrival.pressEnded(overIsland: zone?.contains(pointer) == true)
                 default:
                     break
                 }
@@ -678,7 +860,7 @@ final class NotchWindowController {
         }
         // Onto another display: whether an open island is in front of the
         // user changed, which the shortcuts read (`islandPresence`).
-        let pointerDisplay = pointerIsland.map(ObjectIdentifier.init)
+        let pointerDisplay = mainIsland(containing: pointer).map(ObjectIdentifier.init)
         if pointerDisplay != lastPointerIsland {
             lastPointerIsland = pointerDisplay
             shortcuts.refresh()
@@ -731,7 +913,7 @@ final class NotchWindowController {
             return
         }
 
-        guard zones.open.contains(pointer) else {
+        guard arrival.mayOpen(inZone: zones.open.contains(pointer)) else {
             cancelSweepRecheck()
             runDeferredSync()
             return
@@ -759,17 +941,32 @@ final class NotchWindowController {
         island.presentation.approach = nil
     }
 
-    /// Which island the pointer is on, by screen.
+    /// Which island the pointer is on, or the nearest on its screen
+    /// (`IslandPick`): a screen can have a torn face beside its main island.
+    private func island(containing pointer: CGPoint) -> Island? {
+        guard let main = mainIsland(containing: pointer) else { return nil }
+        // Nearly always there's one island a screen, and nothing to pick.
+        let here = islands.values.filter { $0.screen == main.screen }
+        guard here.count > 1 else { return main }
+        let placed = here.compactMap { island -> (Island, IslandPick.Candidate)? in
+            guard let drawn = drawnRectInScreen(island), let zones = hoverZones(for: island) else { return nil }
+            return (island, .init(drawn: drawn, open: zones.open, stayOpen: zones.stayOpen,
+                                  hovering: island.presentation.isHovering, torn: !island.presentation.scope.isMain))
+        }
+        return IslandPick.index(at: pointer, among: placed.map(\.1)).map { placed[$0].0 } ?? main
+    }
+
+    /// The main island of the screen the pointer is on.
     ///
     /// The strict test comes first; the 1pt-grown fallback covers the top edge,
     /// where `NSEvent.mouseLocation` can report exactly `frame.maxY` and
     /// `CGRect.contains` excludes its own upper bound — which is precisely
     /// where the island lives.
-    private func island(containing pointer: CGPoint) -> Island? {
-        if let hit = islands.values.first(where: { $0.screen.frame.contains(pointer) }) {
+    private func mainIsland(containing pointer: CGPoint) -> Island? {
+        if let hit = mainIslands.first(where: { $0.screen.frame.contains(pointer) }) {
             return hit
         }
-        return islands.values.first { $0.screen.frame.insetBy(dx: -1, dy: -1).contains(pointer) }
+        return mainIslands.first { $0.screen.frame.insetBy(dx: -1, dy: -1).contains(pointer) }
     }
 
     private func collapseAll() {
@@ -827,21 +1024,13 @@ final class NotchWindowController {
     /// they follow an island off its notch with nothing more said. What
     /// changes there is above it: on the notch that's the edge of the
     /// screen, and off it it's more screen — somewhere the pointer can
-    /// arrive from and overshoot into — so the lip and the generous pad go
-    /// on top as well as underneath.
+    /// arrive from and overshoot into — so the generous pad goes on top as
+    /// well as underneath.
     private func hoverZones(for island: Island) -> (open: CGRect, stayOpen: CGRect)? {
         guard let drawn = drawnRectInScreen(island) else { return nil }
         let floating = island.presentation.placement.isFloating
-        let lipAbove = floating ? Self.openLip : 0
         return (
-            // Screen coords are bottom-left origin, so "below the island" is
-            // *lower* y — the lip hangs off `minY`.
-            open: CGRect(
-                x: drawn.minX,
-                y: drawn.minY - Self.openLip,
-                width: drawn.width,
-                height: drawn.height + Self.openLip + lipAbove
-            ),
+            open: HoverZone.open(drawn, floating: floating),
             stayOpen: Self.stayOpenZone(around: drawn, floating: floating)
         )
     }
@@ -950,13 +1139,16 @@ final class NotchWindowController {
     }
 
     /// Where a file drag counts as over an island. Collapsed, the island and
-    /// the same lip below it a hover opens from; open on the drop face, the
+    /// a lip round it (`HoverZone.drop`); open on the drop face, the
     /// panel and the same pad a hover stays open in. Nothing here looks at
     /// speed: a drag is slow and deliberate, and nothing sweeps past with
     /// files in hand on the way to the menu bar.
     private func dropZone(for island: Island) -> CGRect? {
-        guard let zones = hoverZones(for: island) else { return nil }
-        return island.presentation.isDropTarget ? zones.stayOpen : zones.open
+        guard let drawn = drawnRectInScreen(island) else { return nil }
+        let floating = island.presentation.placement.isFloating
+        return island.presentation.isDropTarget
+            ? Self.stayOpenZone(around: drawn, floating: floating)
+            : HoverZone.drop(drawn, floating: floating)
     }
 
     /// Makes a panel transparent to the mouse everywhere except its drawn
@@ -979,18 +1171,30 @@ final class NotchWindowController {
     /// notch — otherwise the flip could land one event too late and the first
     /// hover-in would be missed.
     private func updateClickThrough(_ island: Island) {
+        #if DEBUG
+        if runsUnseen { return }
+        #endif
+        // The button went down in this window, and the face it tore off is
+        // still in the user's hand: the drag has to keep coming here.
+        if island.carry.isTearing {
+            if island.window.ignoresMouseEvents { island.window.ignoresMouseEvents = false }
+            return
+        }
         guard let screenRect = drawnRectInScreen(island) else {
             // No layout yet — err toward interactive so the notch is never dead.
             island.window.ignoresMouseEvents = false
             return
         }
 
-        // Keep clicks routed to Isle a hair before the pointer reaches the
-        // visible notch (the pad), so the first hover-in is never missed.
-        var hot = screenRect.insetBy(dx: -6, dy: -6)
+        // Open, a little beyond the panel. Closed, exactly what's drawn: a
+        // pad there took clicks on the top of a browser's tabs.
+        let pad = HoverZone.clickPad(open: island.presentation.state.isExpanded)
+        var hot = screenRect.insetBy(dx: -pad, dy: -pad)
+        // (The top edge of the screen itself: see `HoverZone.topSlack`.)
+        hot.size.height += HoverZone.topSlack
         // A file drag reaches the window over the whole of the drop zone,
         // or it never sees the lip below the island.
-        if fileDrag.isDraggingFiles, viewModel.acceptsDrops, let zone = dropZone(for: island) {
+        if fileDrag.isDraggingFiles, viewModel.acceptsDrops, island.presentation.scope.isMain, let zone = dropZone(for: island) {
             hot = hot.union(zone)
         }
         let ignores = !hot.contains(NSEvent.mouseLocation)
@@ -1048,8 +1252,8 @@ final class NotchWindowController {
     /// text field gets the keyboard.
     private func takeKeys() {
         guard keyIsland == nil,
-              let island = islands.values.first(where: { $0.presentation.isHovering })
-                ?? islands.values.first(where: { $0.presentation.state.isExpanded })
+              let island = mainIslands.first(where: { $0.presentation.isHovering })
+                ?? mainIslands.first(where: { $0.presentation.state.isExpanded })
         else {
             // Nowhere on screen to type into: don't leave the field claiming keys.
             viewModel.endCompose()
@@ -1139,20 +1343,27 @@ final class NotchWindowController {
 // MARK: - Keyboard shortcuts
 
 extension NotchWindowController: ShortcutIslandHost {
-    var shortcutsRunning: Bool { isRunning && !islands.isEmpty }
+    var shortcutsRunning: Bool {
+        #if DEBUG
+        if runsUnseen { return false }
+        #endif
+        return isRunning && !islands.isEmpty
+    }
 
     var isAnyIslandExpanded: Bool {
-        islands.values.contains { $0.presentation.state.isExpanded && !$0.presentation.isDropTarget }
+        mainIslands.contains { $0.presentation.state.isExpanded && !$0.presentation.isDropTarget }
     }
 
     /// An open island is in front of the user if the pointer is in it (or a
     /// shortcut opened it — `isHovering` covers both) or on its display.
     /// One open only by an alert, on another display, isn't.
     var islandPresence: ShortcutIslandPresence {
-        let open = islands.values.filter { $0.presentation.state.isExpanded && !$0.presentation.isDropTarget }
+        // (The shortcuts are about the main island: a torn face has nothing
+        // to approve or page.)
+        let open = mainIslands.filter { $0.presentation.state.isExpanded && !$0.presentation.isDropTarget }
         guard !open.isEmpty else { return .closed }
         if open.contains(where: { $0.presentation.isHovering }) { return .visited }
-        if let here = island(containing: NSEvent.mouseLocation), open.contains(where: { $0 === here }) {
+        if let here = mainIsland(containing: NSEvent.mouseLocation), open.contains(where: { $0 === here }) {
             return .pointerScreen
         }
         return .elsewhere
@@ -1161,7 +1372,7 @@ extension NotchWindowController: ShortcutIslandHost {
     /// The open island in front of the user — the pointer is on it, or the
     /// open shortcut is holding it — if it's on a face it could page from.
     private var pagingIsland: Island? {
-        islands.values.first {
+        mainIslands.first {
             $0.presentation.isHovering && $0.presentation.state.isExpanded && !$0.presentation.isDropTarget
         }
     }
@@ -1197,12 +1408,12 @@ extension NotchWindowController: ShortcutIslandHost {
     /// Opens, held, the island on the pointer's screen — else the built-in
     /// display's, else any. An island already open by hover stays as it is.
     func openIslandFromShortcut() {
-        guard isRunning, !islands.values.contains(where: { $0.presentation.isHovering }) else { return }
+        guard isRunning, !mainIslands.contains(where: { $0.presentation.isHovering }) else { return }
         let pointer = NSEvent.mouseLocation
         let preferred = NotchMetrics.preferredScreen().flatMap(Self.displayID(of:))
-        guard let target = island(containing: pointer)
-                ?? preferred.flatMap({ islands[$0] })
-                ?? islands.values.first
+        guard let target = mainIsland(containing: pointer)
+                ?? preferred.flatMap({ mainIsland($0) })
+                ?? mainIslands.first
         else { return }
         cancelSweepRecheck()
         target.presentation.openFromShortcut()
@@ -1287,12 +1498,12 @@ extension NotchWindowController {
     /// the pointer, or held by the shortcut, is left as it is and not
     /// claimed: it isn't the preview's to close.
     private func openIslandForSettingsPreview(near window: NSWindow) {
-        guard !islands.values.contains(where: { $0.presentation.isHovering }) else { return }
+        guard !mainIslands.contains(where: { $0.presentation.isHovering }) else { return }
         let notched = NSScreen.screens.first { $0.safeAreaInsets.top > 0 }
         let candidates = [notched, window.screen, NotchMetrics.preferredScreen()]
             .compactMap { $0.flatMap(Self.displayID(of:)) }
-        guard let id = candidates.first(where: { islands[$0] != nil }) ?? islands.keys.first,
-              let target = islands[id]
+        guard let id = candidates.first(where: { mainIsland($0) != nil }) ?? islands.keys.first?.display,
+              let target = mainIsland(id)
         else { return }
         cancelSweepRecheck()
         target.presentation.openFromShortcut()
@@ -1306,7 +1517,7 @@ extension NotchWindowController {
     /// Settings closed, or Isle went to the back: put away the island the
     /// preview is holding — and only that, only while it still holds it.
     private func endSettingsPreview(_ reason: SettingsPreviewEnd) {
-        guard let id = settingsPreview.end(reason), let island = islands[id],
+        guard let id = settingsPreview.end(reason), let island = mainIsland(id),
               island.presentation.isHeldOpen, island !== keyIsland else { return }
         island.presentation.setHovering(false)
         runDeferredSync()
