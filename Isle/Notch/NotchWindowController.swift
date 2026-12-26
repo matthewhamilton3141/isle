@@ -622,7 +622,7 @@ final class NotchWindowController {
             // The island's own tap, as for an open or a close.
             viewModel.playTransitionHaptic()
         case .snapped:
-            guard settings.haptics else { return }
+            guard viewModel.mayTap() else { return }
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         }
     }

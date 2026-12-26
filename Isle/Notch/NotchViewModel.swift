@@ -2612,11 +2612,16 @@ final class NotchViewModel: ObservableObject {
     /// could emit a burst of ticks that felt like a drum roll. The throttle
     /// collapses any such burst into the one click the gesture deserves.
     func playTransitionHaptic() {
-        guard settings.haptics else { return }
+        if mayTap() { tapTrackpad() }
+    }
+
+    /// Whether a tap may be made now, whatever for; asking takes the turn.
+    func mayTap() -> Bool {
+        guard settings.haptics else { return false }
         let now = Date()
-        guard now.timeIntervalSince(lastHapticDate) > 0.35 else { return }
+        guard now.timeIntervalSince(lastHapticDate) > 0.35 else { return false }
         lastHapticDate = now
-        tapTrackpad()
+        return true
     }
 
     // MARK: - Playback clock
