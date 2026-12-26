@@ -44,6 +44,7 @@ final class NotchWindow: NSPanel {
         // Follow the user across Spaces and stay put during Mission Control —
         // the notch is hardware, so it shouldn't look like it belongs to one
         // desktop. `.fullScreenAuxiliary` keeps it up over full-screen apps.
+        // While one slides to the next, `IslandLift` does.
         collectionBehavior = [
             .canJoinAllSpaces,
             .stationary,

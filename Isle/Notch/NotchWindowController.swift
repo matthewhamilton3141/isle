@@ -108,6 +108,9 @@ final class NotchWindowController {
     private let viewModel: NotchViewModel
     private let settings: AppSettings
 
+    /// Where the pointer is, on screen. The tests put it where they like.
+    var pointerLocation: () -> CGPoint = { NSEvent.mouseLocation }
+
     /// Whether a file drag is under way, read off the same global monitor
     /// as the hover — see `FileDrop.swift`.
     private let fileDrag = FileDragWatch()
@@ -168,6 +171,15 @@ final class NotchWindowController {
         }
     }
 
+    /// Running for a test, with nothing to see or take keys from.
+    private var isUnseen: Bool {
+        #if DEBUG
+        return runsUnseen
+        #else
+        return false
+        #endif
+    }
+
     #if DEBUG
     /// For scripts/test-tear-off.sh: the real islands and the real wiring,
     /// with nothing to see, click or press. The windows are transparent and
@@ -180,6 +192,9 @@ final class NotchWindowController {
         isRunning = true
         syncIslands()
     }
+
+    /// A pointer move, as the monitors hand it over.
+    func unseenPointerMoved(_ event: NSEvent) { handlePointerMove(event) }
 
     /// The parts of one island a test drives and reads.
     struct UnseenIsland {
@@ -323,6 +338,7 @@ final class NotchWindowController {
         island.carry.cancel()
         island.presentation.endDrop(collapse: false)
         island.presentation.setHovering(false)
+        IslandLift.shared.set(island.window, lifted: false)
         island.window.orderOut(nil)
         islands.removeValue(forKey: key)
     }
@@ -454,6 +470,8 @@ final class NotchWindowController {
         window.attachContent(hosting)
         carry.place(placement)
         window.orderFrontRegardless()
+        // It stays put while the desktops slide.
+        IslandLift.shared.set(window, lifted: true)
     }
 
     // MARK: - Torn faces
@@ -507,7 +525,7 @@ final class NotchWindowController {
         island.window.ignoresMouseEvents = true
         // Kept until it's gone: the press that did this may still be
         // unwinding through its window and its carry.
-        island.window.fadeOut(over: 0.18) { withExtendedLifetime(island) {} }
+        island.window.fadeOut(over: 0.18) { IslandLift.shared.set(island.window, lifted: false) }
         // After the press that did it is over: this can be inside it.
         DispatchQueue.main.async { [weak self] in self?.runDeferredSync() }
     }
@@ -567,7 +585,7 @@ final class NotchWindowController {
         guard let island = islands[key] else { return }
         updateClickThrough(island)
         if island.presentation.isHovering, island !== keyIsland, !island.presentation.isHeldOpen,
-           let zones = hoverZones(for: island), !zones.stayOpen.contains(NSEvent.mouseLocation) {
+           let zones = hoverZones(for: island), !zones.stayOpen.contains(pointerLocation()) {
             cancelSweepRecheck()
             island.presentation.setHovering(false)
         }
@@ -776,7 +794,7 @@ final class NotchWindowController {
                     self.closeHeldIsland()
                 case .leftMouseUp:
                     // Another app's press, ended wherever the pointer is.
-                    let pointer = NSEvent.mouseLocation
+                    let pointer = self.pointerLocation()
                     let zone = self.island(containing: pointer).flatMap { self.hoverZones(for: $0)?.open }
                     self.arrival.pressEnded(overIsland: zone?.contains(pointer) == true)
                 default:
@@ -820,7 +838,7 @@ final class NotchWindowController {
             island.carry.pointerMovedFreely()
         }
 
-        let pointer = NSEvent.mouseLocation
+        let pointer = pointerLocation()
         pointerTrail.append(pointer)
         if pointerTrail.count > Self.pointerTrailLength { pointerTrail.removeFirst() }
 
@@ -1084,7 +1102,7 @@ final class NotchWindowController {
                 self.sweepRecheckWork = nil
                 guard let island,
                       let zones = self.hoverZones(for: island),
-                      zones.open.contains(NSEvent.mouseLocation)
+                      zones.open.contains(self.pointerLocation())
                 else { return }
                 self.open(island)
             }
@@ -1113,6 +1131,7 @@ final class NotchWindowController {
 
     private func fileDragChanged(_ inFlight: Bool) {
         viewModel.fileDragChanged(inFlight)
+        IslandLift.shared.setYielding(.drag, inFlight)
         // A drag sends no moves to keep the swell current, so it starts from
         // the island exactly as it rests.
         if inFlight { relaxAllProximity() }
@@ -1197,7 +1216,7 @@ final class NotchWindowController {
         if fileDrag.isDraggingFiles, viewModel.acceptsDrops, island.presentation.scope.isMain, let zone = dropZone(for: island) {
             hot = hot.union(zone)
         }
-        let ignores = !hot.contains(NSEvent.mouseLocation)
+        let ignores = !hot.contains(pointerLocation())
         // Only on a change. This runs on every pointer move on every island,
         // and the setter is a window-server round trip whether or not the
         // value moved.
@@ -1287,7 +1306,7 @@ final class NotchWindowController {
         let returnTo = focusReturnApp
         focusReturnApp = nil
         // The pointer may have left while the keys held the panel open.
-        if let zones = hoverZones(for: island), !zones.stayOpen.contains(NSEvent.mouseLocation) {
+        if let zones = hoverZones(for: island), !zones.stayOpen.contains(pointerLocation()) {
             island.presentation.setHovering(false)
         }
         guard island.window.isKeyWindow else { return }
@@ -1295,7 +1314,7 @@ final class NotchWindowController {
         island.window.makeFirstResponder(nil)
         // The app is already active — Isle never took that from it — so
         // activating it only asks it to take its key window back.
-        if let returnTo, !returnTo.isTerminated {
+        if let returnTo, !returnTo.isTerminated, !isUnseen {
             returnTo.activate()
         }
         // If the window server still routes keys here, take the panel off
@@ -1363,7 +1382,7 @@ extension NotchWindowController: ShortcutIslandHost {
         let open = mainIslands.filter { $0.presentation.state.isExpanded && !$0.presentation.isDropTarget }
         guard !open.isEmpty else { return .closed }
         if open.contains(where: { $0.presentation.isHovering }) { return .visited }
-        if let here = mainIsland(containing: NSEvent.mouseLocation), open.contains(where: { $0 === here }) {
+        if let here = mainIsland(containing: pointerLocation()), open.contains(where: { $0 === here }) {
             return .pointerScreen
         }
         return .elsewhere
@@ -1409,7 +1428,7 @@ extension NotchWindowController: ShortcutIslandHost {
     /// display's, else any. An island already open by hover stays as it is.
     func openIslandFromShortcut() {
         guard isRunning, !mainIslands.contains(where: { $0.presentation.isHovering }) else { return }
-        let pointer = NSEvent.mouseLocation
+        let pointer = pointerLocation()
         let preferred = NotchMetrics.preferredScreen().flatMap(Self.displayID(of:))
         guard let target = mainIsland(containing: pointer)
                 ?? preferred.flatMap({ mainIsland($0) })
@@ -1509,7 +1528,7 @@ extension NotchWindowController {
         target.presentation.openFromShortcut()
         settingsPreview.opened(id)
         // The pointer is already there: that's a visit, not a hold.
-        if let zones = hoverZones(for: target), zones.stayOpen.contains(NSEvent.mouseLocation) {
+        if let zones = hoverZones(for: target), zones.stayOpen.contains(pointerLocation()) {
             target.presentation.notePointerInside()
         }
     }
