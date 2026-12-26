@@ -65,6 +65,9 @@ struct ClaudePanelFixture: Identifiable {
     /// The record's `left` (Milestone 20): what the last turn left running
     /// or scheduled when it ended.
     var left: ClaudeLeftovers? = nil
+    /// The files the last turn changed, and whether the face shows them.
+    var changes: [ClaudeChange] = []
+    var changesShown = false
     /// Every live session (Milestone 16), the island's own among them under
     /// `preview-session`, and the requests their hooks are blocked on.
     var sessions: [ClaudeStatus] = []
@@ -400,7 +403,7 @@ extension ClaudePanelFixture {
                   request: approval("Bash", "npm run lint -- --fix")),
             .init(name: "both_question_4", mode: .both, state: .needsQuestion, request: question([fourOptions])),
         ] + approvalKinds + descriptionModes + worstCases + liveExtras + jumpAndReply + doneSays + loneJump + subagentCounts + autoModeBlocks
-            + doneLeftovers
+            + doneLeftovers + changedFiles
             + sessionLists + guardedApprovals + faceRow + usageLimits + wingFaces + workingFaces + replyFaces
     }
 
@@ -759,6 +762,29 @@ extension ClaudePanelFixture {
     static var cronOnly: ClaudeLeftovers { left([], wakes: [tomorrowAtNine]) }
     static var cronRecurring: ClaudeLeftovers { left([], wakes: [hourly, weekdays]) }
     static let saidDevServer = "The dev server is up on http://localhost:5173 and I've left it running in the background so you can click through the new settings page."
+
+    static let threeChanges: [ClaudeChange] = [
+        .init(path: "/Users/me/isle/Isle/Notch/NotchWindowController.swift", added: 12, removed: 3),
+        .init(path: "/Users/me/isle/scripts/reply-toggle-tests.swift", added: 118, removed: 0, isNew: true),
+        .init(path: "/Users/me/isle/ROADMAP.md", edits: 4),
+    ]
+    static let manyChanges: [ClaudeChange] = threeChanges + (1...9).map {
+        .init(path: "/Users/me/isle/Isle/Components/AVeryLongComponentNameThatHasToBeCutShort\($0).swift", added: $0, removed: 1000 * $0)
+    }
+
+    static var changedFiles: [ClaudePanelFixture] {
+        [
+            .init(name: "rv_done", state: .done, host: terminalHost, lastMessage: saidLong, changes: threeChanges),
+            .init(name: "rv_one", state: .idle, lastMessage: saidShort, changes: [threeChanges[0]]),
+            .init(name: "rv_no_said", state: .done, others: .init(working: 1), host: terminalHost, changes: threeChanges),
+            .init(name: "rv_with_left", state: .waitingInput, keepAwake: true, host: terminalHost, lastMessage: saidLong,
+                  left: realShellCrons, changes: manyChanges),
+            .init(name: "rv_list", state: .done, others: .init(working: 1), host: terminalHost, lastMessage: saidLong,
+                  changes: threeChanges, changesShown: true),
+            .init(name: "rv_list_many", state: .done, host: terminalHost, lastMessage: saidLong,
+                  changes: manyChanges, changesShown: true),
+        ]
+    }
 
     static var doneLeftovers: [ClaudePanelFixture] {
         let withLeft = { (state: ClaudeCodeState, said: String?, left: ClaudeLeftovers) in

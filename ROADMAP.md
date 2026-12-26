@@ -2995,6 +2995,23 @@ press Return. Second of three for 2.0.
 
 **Open:** replying to a background session (stop it, then `--resume`).
 
+## 2.0 — What Claude changed · built (`feature/review-changes`), not yet tried by hand
+
+After a turn, the Claude face says "3 files changed". A click lists them: name,
+folder, and the edit's lines ("+12 −3") or how many edits. Last of three for 2.0.
+
+- **Counted** by the hook as each edit finishes (helper v21, about 20 ms), from
+  the patch in Claude Code's own response, at `~/.isle/changed/<session>.jsonl`.
+  Paths and counts only, never what was written.
+- **Not counted:** files a command changed (`sed -i`, a formatter). No hook
+  names them, and the tooltip says so.
+- **Cleared** by your next prompt, not by a background task's end.
+- **A click opens the file,** never runs it: a script opens in the text editor,
+  anything that isn't text is shown in Finder.
+- Tests: `scripts/test-review-changes.sh`.
+
+**Open:** the diff itself on the island.
+
 ## 2.0 — Faces go round · built (`feature/loop-faces`)
 
 A swipe (or ⌥← / ⌥→) past the last face goes to the first, and back. Prism's

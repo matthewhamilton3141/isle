@@ -83,6 +83,9 @@ struct ClaudeExpandedView: View {
                 } else if listing {
                     sessionListFace
                         .transition(.opacity)
+                } else if viewModel.changesShown {
+                    changesFace
+                        .transition(.opacity)
                 } else if let asking {
                     questionFace(asking.request, question: asking.question)
                         .transition(.opacity)
@@ -97,6 +100,7 @@ struct ClaudeExpandedView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(.easeInOut(duration: 0.22), value: listing)
         .animation(.easeInOut(duration: 0.22), value: viewModel.promptShown)
+        .animation(.easeInOut(duration: 0.22), value: viewModel.changesShown)
         // A field opening or closing — the reply bar clicked, Esc, a click
         // in another app, a send — and whatever the face held while it was
         // open landing as it lets go: one change, on one spring.
@@ -215,6 +219,8 @@ struct ClaudeExpandedView: View {
                 listBack
                 newSession
             }
+        } else if viewModel.changesShown {
+            changesBack
         } else if let asking {
             questionWing(asking.request, question: asking.question)
         } else {
@@ -239,6 +245,8 @@ struct ClaudeExpandedView: View {
             EmptyView()
         } else if viewModel.sessionListShown {
             listCount
+        } else if viewModel.changesShown {
+            changesCount
         } else {
             sessionMarks
                 .animation(.easeInOut(duration: 0.2), value: viewModel.otherSessions)
@@ -702,10 +710,15 @@ struct ClaudeExpandedView: View {
                     guardChip(pattern)
                         .padding(.leading, 4)
                 }
+                changesChip
+                    .padding(.leading, 4)
             }
             .fixedSize()
         } else {
-            HStack(spacing: 5) { projectLabel }
+            HStack(spacing: 5) {
+                projectLabel
+                changesChip
+            }
         }
     }
 
@@ -1190,6 +1203,132 @@ struct ClaudeExpandedView: View {
             }
         }
         .fixedSize()
+    }
+
+    // MARK: - What Claude changed
+
+    /// "3 files ›" on the meta line after a turn: the way to them.
+    @ViewBuilder
+    private var changesChip: some View {
+        let files = viewModel.reviewableChanges
+        if !files.isEmpty, viewModel.composing == nil {
+            Button {
+                viewModel.showChanges()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("\(ClaudeChanges.count(files.count)) changed")
+                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold))
+                }
+                .font(L.metaFont)
+                .foregroundStyle(.white.opacity(0.85))
+                .padding(.horizontal, 7)
+                .frame(height: 17)
+                .background(Capsule().fill(.white.opacity(0.12)))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .layoutPriority(1)
+            .help("The files Claude edited in this turn. Files changed by a command it ran aren’t counted.")
+            .hoverGrow()
+            .transition(.opacity)
+        }
+    }
+
+    /// The files, a row each, laid out as the session list is.
+    private var changesFace: some View {
+        let files = viewModel.reviewableChanges
+        return GeometryReader { proxy in
+            Group {
+                if L.sessionRowsHeight(files.count) <= proxy.size.height + 0.5 {
+                    changeRows(files)
+                } else {
+                    ScrollView(.vertical) { changeRows(files) }
+                        .scrollIndicators(.never)
+                        .mask(
+                            VStack(spacing: 0) {
+                                Color.black
+                                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                                    .frame(height: 12)
+                            }
+                        )
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+        .padding(.bottom, L.sessionListBottomInset)
+    }
+
+    private func changeRows(_ files: [ClaudeChange]) -> some View {
+        VStack(alignment: .leading, spacing: L.sessionRowGap) {
+            ForEach(files) { changeRow($0) }
+        }
+    }
+
+    /// One file: its name, where it is, and what was done to it. A click
+    /// opens it.
+    private func changeRow(_ file: ClaudeChange) -> some View {
+        Button {
+            viewModel.openChange(file)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .frame(width: 14)
+                Text(file.name)
+                    .font(L.sessionProjectFont)
+                    .foregroundStyle(.white.opacity(0.92))
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
+                Text(file.folder)
+                    .font(L.sessionDetailFont)
+                    .foregroundStyle(.islandSecondary(IsleType.Tone.meta))
+                    .truncationMode(.head)
+                Spacer(minLength: 4)
+                if let summary = file.summary {
+                    Text(summary)
+                        .font(L.sessionDetailFont)
+                        .monospacedDigit()
+                        .foregroundStyle(.islandSecondary(IsleType.Tone.meta))
+                        .fixedSize()
+                        .layoutPriority(2)
+                }
+            }
+            .lineLimit(1)
+            .padding(.horizontal, L.sessionRowPadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(height: L.sessionRowHeight)
+        .help(file.path)
+        .accessibilityLabel([file.name, file.summary].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityHint("Opens the file")
+    }
+
+    private var changesBack: some View {
+        Button {
+            viewModel.closeChanges()
+        } label: {
+            Label("Changed", systemImage: "chevron.left")
+                .font(IsleType.headline)
+                .labelStyle(MetaLabelStyle())
+                .foregroundStyle(.white.opacity(0.9))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("Back")
+        .hoverGrow()
+    }
+
+    private var changesCount: some View {
+        Text(ClaudeChanges.count(viewModel.reviewableChanges.count))
+            .font(L.metaFont)
+            .monospacedDigit()
+            .foregroundStyle(.islandSecondary(IsleType.Tone.meta))
+            .fixedSize()
     }
 
     private func sessionRows(_ rows: [ClaudeSessionRow]) -> some View {
