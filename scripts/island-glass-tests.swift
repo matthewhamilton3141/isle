@@ -70,6 +70,7 @@ do {
         let c = look.lightest, l = c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
         check(1.05 / (l + 0.05) >= 4.5, "\(name): white text over a white window reads at 4.5 to 1", "\(1.05 / (l + 0.05))")
     }
+    check(p.sheen == 0 && m.sheen > 0 && m.edgeLight > 0, "the shine is Mu's alone")
     check(IslandPrism.horizonStops(m).first!.alpha == m.edgeTint && IslandPrism.horizonStops(m).last!.alpha == m.lipTint, "Mu's horizon runs from its walls' shade to its lip's")
     let housing = CGSize(width: 185, height: 32), e = IslandPrism.spreadExtent(housing: housing, look: m)
     check(IslandPrism.spreadAlpha(x: 0, y: 16, housing: housing, look: m) == 1 && IslandPrism.spreadAlpha(x: e.width / 2, y: 8, housing: housing, look: m) == 0, "black over the camera, gone at its own reach")

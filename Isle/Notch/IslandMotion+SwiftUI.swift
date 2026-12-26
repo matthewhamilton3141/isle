@@ -237,7 +237,7 @@ struct IslandFill: View {
     /// Whether the island is off its notch (`IslandPlacement`): glass all
     /// over, closed as well as open, or black with an edge of its own.
     var floating: Bool = false
-    /// The cover's colours, for Mu's edge.
+    /// The cover's colours, for Mu's edge; none without a cover.
     var edgeColors: [Color] = []
     /// The notch's black on the island as it's carried near the notch
     /// (`IslandBleedStain`); nil draws none.

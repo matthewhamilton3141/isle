@@ -551,7 +551,8 @@ struct NotchRootView: View {
                 notch: physicalNotch,
                 ribbon: ribbon,
                 floating: floating,
-                edgeColors: panelBackground.look.edgeLight > 0 ? [palette.primary, palette.accent, palette.secondary] : [],
+                edgeColors: panelBackground.look.edgeLight > 0 && viewModel.hasCoverColours
+                    ? [palette.primary, palette.accent, palette.secondary] : [],
                 bleed: island.bleed
             )
         }
