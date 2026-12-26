@@ -491,8 +491,11 @@ struct PrismEdgeLight: View {
         .clipShape(shape)
         .mask {
             VStack(spacing: 0) {
-                LinearGradient(colors: [.white.opacity(lift), .white], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 70)
+                // Nothing at all of the rim's top edge: a trace of it was a
+                // hairline across the panel.
+                LinearGradient(stops: [.init(color: .white.opacity(lift), location: 0), .init(color: .white.opacity(lift), location: 0.25), .init(color: .white, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 76)
                 Color.white
             }
         }
@@ -548,8 +551,7 @@ struct PrismGloss: View {
             let w = proxy.size.width, h = proxy.size.height
             let turn = min(progress, 1.2) - 1
             ZStack {
-                LinearGradient(stops: [.init(color: .black.opacity(0.30), location: 0), .init(color: .black.opacity(0.12), location: 0.32), .init(color: .clear, location: 0.7)],
-                               startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: Self.dusk, startPoint: .top, endPoint: .bottom)
                 if let near = colors.first, let far = colors.last {
                     pool(far, strength * 0.9, width: w * 1.1, height: h * 1.5)
                         .position(x: w * (0.14 + turn), y: h * 1.1)
@@ -563,6 +565,13 @@ struct PrismGloss: View {
             .clipped()
         }
         .allowsHitTesting(false)
+    }
+
+    /// Night at the top, clear by three quarters down, eased at both ends so
+    /// there is nowhere it can be seen to stop.
+    private static let dusk: [Gradient.Stop] = (0...20).map { i in
+        let t = Double(i) / 20, u = min(t / 0.78, 1)
+        return .init(color: .black.opacity(0.62 * (1 - u * u * (3 - 2 * u))), location: t)
     }
 
     /// A pool of light with no rim to it: a bell curve, sampled closely
