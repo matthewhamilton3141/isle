@@ -1181,8 +1181,11 @@ extension IslandPrism {
 
         /// Mu: half Prism's border, a lighter shade under a cap that still
         /// keeps white text at 4.5 to 1 over a white window, reflection and
-        /// all, and little more than a third of its black round the camera
-        /// ("i need the shadow around the notch to be less", 2026-12-25).
+        /// all, and only a soft edge of black round the camera. It ends
+        /// before anything else starts: the wings begin 12pt from the
+        /// camera (`ClaudePanelLayout.wingClearance`), and at 32 it ran on
+        /// under them (Matthew, 2026-12-25: "it takes too much space and
+        /// starts like getting close to other elements").
         /// Then the shine: light along the edge and a reflection across the
         /// pane. No bar, no frost behind the content and no colour in the
         /// corners alone: Matthew has turned each of those down.
@@ -1191,7 +1194,7 @@ extension IslandPrism {
             bottomCornerRadius: 27, horizonFeather: 12,
             edgeTint: 0.07, lipTint: 0.03,
             cap: 0.28, capStrength: 0.78, scrim: 0.08,
-            spreadAcross: 32, spreadDown: 10, edgeLight: 1, sheen: 0.13)
+            spreadAcross: 10, spreadDown: 3, edgeLight: 1, sheen: 0.13)
 
         /// What pure white behind the content comes out as, 0 to 1.
         var lightest: Double {
