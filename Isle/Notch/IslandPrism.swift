@@ -1168,9 +1168,9 @@ extension IslandPrism {
         /// How strong the light along the edge is (`PrismEdgeLight`); 0 for
         /// none.
         var edgeLight: Double
-        /// The reflection lying across the glass at its brightest, as white
-        /// (`PrismSheen`); 0 for none.
-        var sheen: Double = 0
+        /// How strong the split light across the pane is, of `splitLight` as it
+        /// stands (`PrismCaustic`); 0 for none.
+        var caustic: Double = 0
 
         static let prism = Look(
             lip: IslandPrism.lip, sideLip: IslandPrism.sideLip, rim: IslandPrism.rim, rimFeather: IslandPrism.rimFeather,
@@ -1186,20 +1186,59 @@ extension IslandPrism {
         /// camera (`ClaudePanelLayout.wingClearance`), and at 32 it ran on
         /// under them (Matthew, 2026-12-25: "it takes too much space and
         /// starts like getting close to other elements").
-        /// Then the shine: light along the edge and a reflection across the
-        /// pane. No bar, no frost behind the content and no colour in the
+        /// Then the shine, after the crystal in the picture Matthew sent
+        /// ("make it like less intense"): a layered rim with glints that split
+        /// into colours, and a faint patch of split light in the pane. No bar, no frost behind the content and no colour in the
         /// corners alone: Matthew has turned each of those down.
         static let mu = Look(
             lip: 6, sideLip: 6, rim: 10, rimFeather: 5,
             bottomCornerRadius: 27, horizonFeather: 12,
             edgeTint: 0.07, lipTint: 0.03,
             cap: 0.28, capStrength: 0.78, scrim: 0.08,
-            spreadAcross: 10, spreadDown: 3, edgeLight: 1, sheen: 0.13)
+            spreadAcross: 10, spreadDown: 3, edgeLight: 1, caustic: 0.72)
 
         /// What pure white behind the content comes out as, 0 to 1.
         var lightest: Double {
-            let glass = (capStrength * cap + (1 - capStrength)) * (1 - edgeTint)
-            return (glass + (1 - glass) * sheen) * (1 - scrim)
+            glassOverWhite * (1 - scrim)
+        }
+
+        private var glassOverWhite: Double {
+            (capStrength * cap + (1 - capStrength)) * (1 - edgeTint)
+        }
+
+        /// The brightest the split light gets over pure white, as relative
+        /// luminance: what white text has to be read on at worst.
+        var brightestLuminance: Double {
+            func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+            func luminance(_ light: Light, _ strength: Double) -> Double {
+                let a = light.alpha * strength
+                func over(_ c: Double) -> Double { linear((glassOverWhite * (1 - a) + c * a) * (1 - scrim)) }
+                return 0.2126 * over(light.r) + 0.7152 * over(light.g) + 0.0722 * over(light.b)
+            }
+            return IslandPrism.splitLight.map { luminance($0, caustic) }.max() ?? 0
         }
     }
+
+    /// One colour of split light, and how much of it is laid over the glass.
+    struct Light: Equatable {
+        var at: Double
+        var r: Double, g: Double, b: Double
+        var alpha: Double
+    }
+
+    /// White light through a prism, violet to red, brightest and palest in
+    /// the middle. The pale colours are the thinnest: they are what would
+    /// wash out white text over a bright window. The deep ones can be laid on
+    /// thicker for the same reading. Tune here.
+    static let splitLight: [Light] = [
+        Light(at: 0.00, r: 0.42, g: 0.20, b: 0.95, alpha: 0),
+        Light(at: 0.12, r: 0.42, g: 0.22, b: 1.00, alpha: 0.30),
+        Light(at: 0.26, r: 0.16, g: 0.38, b: 1.00, alpha: 0.32),
+        Light(at: 0.40, r: 0.45, g: 0.85, b: 1.00, alpha: 0.15),
+        Light(at: 0.52, r: 1.00, g: 1.00, b: 0.97, alpha: 0.13),
+        Light(at: 0.64, r: 1.00, g: 0.86, b: 0.40, alpha: 0.15),
+        Light(at: 0.76, r: 1.00, g: 0.50, b: 0.14, alpha: 0.24),
+        Light(at: 0.88, r: 0.96, g: 0.20, b: 0.12, alpha: 0.24),
+        Light(at: 1.00, r: 0.90, g: 0.12, b: 0.16, alpha: 0),
+    ]
 }

@@ -434,12 +434,14 @@ struct PrismPaneInsets: Equatable {
 
 // MARK: - Mu's shine
 
-/// Light caught along the glass's edge: a thin bright line just inside the
-/// outline and a soft bloom in the glass behind it, strongest in two places
-/// along the way and never gone between them. White, washed with the
-/// cover's own colours when there is one (`colors`); with none it is light
-/// and nothing else, whatever the accent is, since an accent as muted as
-/// slate made it a grey line (Matthew, 2026-12-25).
+/// The crystal's edge: a thin bright line just inside the outline and a
+/// fainter one deeper in, the two faces of a thick piece of glass, with the
+/// light gathered in two places along the way. White light split a little:
+/// the line is drawn once each in red, green and blue a hair apart, so it is
+/// white with a fringe of colour, and each bright place opens into a short
+/// spectrum. A cover's own colours (`colors`) glow softly in the glass
+/// behind it; with none it is clear, whatever the accent is, since an accent
+/// as muted as slate made it a grey line (Matthew, 2026-12-25).
 ///
 /// The bright places slide along as the panel opens, as a reflection does
 /// when glass turns: they follow the open itself (`progress`), so nothing
@@ -458,15 +460,34 @@ struct PrismEdgeLight: View {
 
     var body: some View {
         ZStack {
-            shape.stroke(wash, lineWidth: 12)
-                .blur(radius: 3.5)
-                .opacity(0.5)
-                .mask { glints(rest: 0.25) }
-            shape.stroke(wash, lineWidth: 2.4)
-                .mask { glints(rest: 0.42) }
-            shape.stroke(.white, lineWidth: 1.6)
-                .mask { glints(rest: 0.06) }
-                .opacity(0.9)
+            if !colors.isEmpty {
+                shape.stroke(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing), lineWidth: 12)
+                    .blur(radius: 4)
+                    .opacity(0.32)
+            }
+            // The spectrum a bright place opens into.
+            shape.stroke(LinearGradient(stops: flares, startPoint: .leading, endPoint: .trailing), lineWidth: 9)
+                .blur(radius: 1.8)
+            // Its middle, where the light is still white.
+            shape.stroke(.white, lineWidth: 4)
+                .blur(radius: 1)
+                .mask { glints(rest: 0, narrow: 0.42) }
+                .opacity(0.85)
+            // The far face.
+            shape.stroke(.white, lineWidth: 11)
+                .overlay { shape.stroke(.white, lineWidth: 9.4).blendMode(.destinationOut) }
+                .compositingGroup()
+                .mask { glints(rest: 0.12) }
+                .opacity(0.42)
+            // The near one, split.
+            ZStack {
+                shape.stroke(Color(red: 1, green: 0, blue: 0), lineWidth: 2.2).offset(x: -0.7, y: -0.45)
+                shape.stroke(Color(red: 0, green: 1, blue: 0), lineWidth: 2.2).blendMode(.plusLighter)
+                shape.stroke(Color(red: 0, green: 0, blue: 1), lineWidth: 2.2).offset(x: 0.7, y: 0.45).blendMode(.plusLighter)
+            }
+            .compositingGroup()
+            .mask { glints(rest: 0.34) }
+            .opacity(0.9)
         }
         .clipShape(shape)
         .mask {
@@ -480,54 +501,70 @@ struct PrismEdgeLight: View {
         .allowsHitTesting(false)
     }
 
-    private var wash: LinearGradient {
-        LinearGradient(colors: colors.isEmpty ? [.white.opacity(0.75)] : colors, startPoint: .leading, endPoint: .trailing)
+    /// The two bright places, as fractions of the width, and how wide each is.
+    private var places: [(at: Double, width: Double, strength: Double)] {
+        let turn = (min(progress, 1.2) - 1) * 0.9
+        return [(0.24 + turn, 0.13, 1), (0.84 + turn, 0.09, 0.8)]
     }
 
-    /// Where the light falls, left to right: `rest` between the two bright
-    /// places.
-    private func glints(rest: Double) -> some View {
-        let turn = (min(progress, 1.2) - 1) * 0.9
-        let stops = (0...24).map { i -> Gradient.Stop in
-            let x = Double(i) / 24
-            func glint(_ at: Double, _ width: Double) -> Double { exp(-pow((x - at - turn) / width, 2)) }
-            return .init(color: .white.opacity(rest + (1 - rest) * min(glint(0.24, 0.17) + 0.7 * glint(0.86, 0.1), 1)), location: x)
+    /// Where the light falls, left to right: `rest` between the two.
+    private func glints(rest: Double, narrow: Double = 1) -> some View {
+        let stops = (0...48).map { i -> Gradient.Stop in
+            let x = Double(i) / 48
+            let lit = places.reduce(0) { $0 + $1.strength * exp(-pow((x - $1.at) / ($1.width * narrow), 2)) }
+            return .init(color: .white.opacity(rest + (1 - rest) * min(lit, 1)), location: x)
         }
         return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
     }
+
+    /// A short spectrum over each bright place, clear between them.
+    private var flares: [Gradient.Stop] {
+        places.flatMap { place in
+            IslandPrism.splitLight.map { light in
+                Gradient.Stop(color: Color(.sRGB, red: light.r, green: light.g, blue: light.b, opacity: min(light.alpha * 1.7, 1) * place.strength),
+                              location: place.at + (light.at - 0.5) * place.width * 2)
+            }
+        }
+    }
 }
 
-/// What the glass reflects: two slanted bands of faint light across the
-/// pane, a broad one and a slim one beside it. Drawn with the glass, under
-/// the camera's black and everything the panel shows. They slide into place
-/// as the panel opens, as the edge's light does.
-struct PrismSheen: View {
+/// Light split on its way through the glass: a slanted patch across the
+/// pane, violet and blue on one side of a pale middle and orange and red on
+/// the other, brightest low in the pane and gone toward the top. Drawn with the glass, under the camera's
+/// black and everything the panel shows. It slides into place as the panel
+/// opens, as the edge's light does.
+struct PrismCaustic: View {
     var strength: Double
     var progress: Double = 1
 
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
-            let slant = h * 0.55
-            ZStack(alignment: .topLeading) {
-                band(from: 0.12, to: 0.40, width: w, height: h, slant: slant, strength: strength)
-                band(from: 0.435, to: 0.475, width: w, height: h, slant: slant, strength: strength * 0.7)
+            ZStack {
+                patch(length: h * 2.1, width: min(w * 0.2, 110))
+                    .rotationEffect(.degrees(38))
+                    .position(x: w * 0.7, y: h * 0.72)
+                patch(length: h * 1.1, width: 26)
+                    .opacity(0.7)
+                    .rotationEffect(.degrees(52))
+                    .position(x: w * 0.3, y: h * 0.86)
             }
             .offset(x: (min(progress, 1.2) - 1) * w * 0.7)
         }
+        .opacity(strength)
         .allowsHitTesting(false)
     }
 
-    /// Brightest at the top and along its leading edge.
-    private func band(from: Double, to: Double, width w: CGFloat, height h: CGFloat, slant: CGFloat, strength: Double) -> some View {
-        Path { p in
-            p.move(to: CGPoint(x: w * from + slant, y: 0))
-            p.addLine(to: CGPoint(x: w * to + slant, y: 0))
-            p.addLine(to: CGPoint(x: w * to, y: h))
-            p.addLine(to: CGPoint(x: w * from, y: h))
-            p.closeSubpath()
-        }
-        .fill(LinearGradient(colors: [.white.opacity(strength), .white.opacity(strength * 0.35)], startPoint: .top, endPoint: .bottom))
-        .blur(radius: 1.2)
+    private func patch(length: CGFloat, width: CGFloat) -> some View {
+        Ellipse()
+            .fill(LinearGradient(
+                stops: IslandPrism.splitLight.map {
+                    .init(color: Color(.sRGB, red: $0.r, green: $0.g, blue: $0.b, opacity: $0.alpha), location: $0.at)
+                },
+                startPoint: .leading, endPoint: .trailing
+            ))
+            .frame(width: width, height: length)
+            .mask { LinearGradient(colors: [.clear, .white.opacity(0.35), .white, .white, .clear], startPoint: .top, endPoint: .bottom) }
+            .blur(radius: 8)
     }
 }

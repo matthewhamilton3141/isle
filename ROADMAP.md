@@ -3031,11 +3031,12 @@ A fourth background beside Prism: half its border, clearer glass, and only a
 soft edge of black round the camera, which ends before the wings start. What differs is one struct, `IslandPrism.Look`;
 Prism keeps its own numbers, and a test holds it to them.
 
-The shine: light along the edge, washed with the cover's colours, and plain
-light with no cover (never the accent: slate made it a grey line); and a faint
-slanted reflection across the pane. Both slide into place with the open, and
-nothing runs once it's open. White text still reads at 4.5 to 1 over a white
-window, reflection included.
+The shine is crystal, after a picture Matthew sent ("make it like less
+intense"): a double glass rim, two glints on it that open into a short
+spectrum, and a faint patch of split light low in the pane. A cover's colours
+glow softly inside the rim; with no cover it is clear, never the accent. It
+slides into place with the open and nothing runs after. White text still reads
+at 4.5 to 1 over a white window, through every colour (`IslandPrism.splitLight`).
 
 ## Parked — pending research
 
