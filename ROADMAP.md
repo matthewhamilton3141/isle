@@ -3027,8 +3027,8 @@ go of the keys first. The freeze needs real keyboard focus, so the test
 
 ## Mu · experiment (`feature/mu`)
 
-A fourth background beside Prism: half its border, clearer glass, and a third
-of its black round the camera. What differs is one struct, `IslandPrism.Look`;
+A fourth background beside Prism: half its border, clearer glass, and only a
+soft edge of black round the camera, which ends before the wings start. What differs is one struct, `IslandPrism.Look`;
 Prism keeps its own numbers, and a test holds it to them.
 
 The shine: light along the edge, washed with the cover's colours, and plain
