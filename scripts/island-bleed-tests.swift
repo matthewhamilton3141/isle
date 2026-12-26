@@ -109,12 +109,9 @@ do {
     check(st.centre == 0 && st.halfWidth == housing.width / 2, "lifted: on the camera, as wide as it")
     check(st.foot == housing.height + IslandPrism.spreadFoot, "solid as deep as the docked spread is")
     check(st.across == IslandPrism.spreadAcross && st.down == IslandPrism.spreadDown && st.opacity == 1, "and let go over the docked spread's reach")
-    // Below the housing and beside it, the same; diagonally off its
-    // corners the docked spread fades from a corner rounded 8pt and the
-    // stain from a square one, a fade some 3pt further out there.
     var worst = 0.0, worstDiagonal = 0.0
-    for x in stride(from: CGFloat(0), through: 360, by: 3) {
-        for y in stride(from: CGFloat(0), through: 90, by: 3) {
+    for x in stride(from: CGFloat(0), through: 360, by: 1) {
+        for y in stride(from: CGFloat(0), through: 90, by: 1) {
             let qx = abs(x) - (housing.width / 2 - IslandPrism.notchCornerRadius)
             let qy = y - (housing.height + 1 - IslandPrism.notchCornerRadius)
             let diff = abs(B.stainAlpha(x: x, y: y, stain: st) - IslandPrism.spreadAlpha(x: x, y: y, housing: housing))
@@ -122,9 +119,7 @@ do {
         }
     }
     check(worst < 0.01, "point for point the docked spread below and beside the housing", "\(worst)")
-    // (0.25: with the shorter spread of 2026-11-13, 90 by 30, the same 3pt
-    // shift is a little more alpha, 0.21, for the one frame of the handover.)
-    check(worstDiagonal < 0.25, "and within a 3pt shift of it off the housing's corners", "\(worstDiagonal)")
+    check(worstDiagonal < 0.01, "and round the housing's corners", "\(worstDiagonal)")
     check(B.falloff(0) == 1 && B.falloff(1) == 0 && B.falloff(0.5) > 0 && B.falloff(0.5) < 1, "lets go from solid to nothing")
 }
 

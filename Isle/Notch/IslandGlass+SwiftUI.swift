@@ -188,6 +188,11 @@ private struct IslandGlassBlend: View, Animatable {
                 if background.isLens {
                     PrismShade(look: look)
                     PrismCap(look: look)
+                    // Off the notch there is no camera to blend into, and
+                    // Prism is clear to its top; Mu's stays, to set off its
+                    // light from below.
+                    PrismDusk()
+                        .opacity(look.gloss > 0 ? 1 : 1 - lift)
                     if look.gloss > 0 {
                         PrismGloss(strength: look.gloss, colors: edgeColors, progress: max(progress, lift))
                     }

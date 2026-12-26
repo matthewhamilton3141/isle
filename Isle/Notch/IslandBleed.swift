@@ -154,15 +154,33 @@ enum IslandBleed {
 
     /// The docked spread's let-go: 1 at `t` 0 (the solid's edge), 0 at 1
     /// (its reach), as `IslandPrism.spreadAlpha` lets go.
-    static func falloff(_ t: Double) -> Double {
-        guard t > 0 else { return 1 }
-        guard t < 1 else { return 0 }
-        let lightness = 1 - pow(1 - t, IslandPrism.spreadEase)
-        return 1 - pow(lightness, IslandPrism.spreadLightness)
+    static func falloff(_ t: Double) -> Double { IslandPrism.spreadFalloff(t) }
+
+    /// The solid's bottom corners while it reaches over the island's top:
+    /// the camera's own, rounded, since the black there is the camera's.
+    /// Square, they stood out past the hardware's as the island was picked
+    /// up. They begin that far above the foot, which can be above the
+    /// island, where they're cut off with it. 0 with nothing solid to have
+    /// corners.
+    static func cornerRadius(_ s: Stain) -> CGFloat {
+        let radius = IslandPrism.notchCornerRadius
+        return s.foot > 0 && s.halfWidth > radius && s.across > 0 && s.down > 0 ? radius : 0
+    }
+
+    /// The docked spread from the start of a bottom corner, `u` out and `v`
+    /// down.
+    static func cornerAlpha(u: CGFloat, v: CGFloat) -> Double {
+        let housing = CGSize(width: 100, height: 40), r = IslandPrism.notchCornerRadius
+        return IslandPrism.spreadAlpha(x: housing.width / 2 + IslandPrism.spreadSide - r + u, y: housing.height + IslandPrism.spreadFoot - r + v, housing: housing)
     }
 
     /// The stain's black at a point of the island's space.
     static func stainAlpha(x: CGFloat, y: CGFloat, stain s: Stain) -> Double {
+        let r = cornerRadius(s)
+        if r > 0 {
+            let u = abs(x - s.centre) - (s.halfWidth - r), v = y - (s.foot - r)
+            if u > 0, v > 0 { return cornerAlpha(u: u, v: v) * s.opacity }
+        }
         let qx = max(abs(x - s.centre) - s.halfWidth, 0)
         let qy = max(y - s.foot, 0)
         if qx == 0, qy == 0 { return s.opacity }
