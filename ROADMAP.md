@@ -3000,6 +3000,14 @@ press Return. Second of three for 2.0.
 A swipe (or ⌥← / ⌥→) past the last face goes to the first, and back. Prism's
 black round the camera reaches 5pt less, across and down.
 
+## Reply field freeze · fix built (`fix/reply-freeze`), not yet confirmed by hand
+
+Clicking the reply field open and away froze the island for 3 seconds, four
+times in six by the system log. The field was taken off the island while it was
+still being typed in, and macOS waited on its text input session. It now lets
+go of the keys first. The freeze needs real keyboard focus, so the test
+(`scripts/test-reply-toggle.sh`) checks the order, not the freeze.
+
 ## Parked — pending research
 
 ### Scheduled Prompts

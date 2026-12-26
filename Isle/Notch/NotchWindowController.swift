@@ -1254,6 +1254,18 @@ final class NotchWindowController {
 
     /// Makes a panel key exactly while `composing` is set, and never longer.
     private func observeComposing() {
+        // The field lets go of the keys first, while it's still there. This
+        // is told before `composing` changes, so before SwiftUI takes the
+        // field away. Taken away with the keys still in it, the field's text
+        // input session was closed with nothing behind it: the input method
+        // asked it a question, nobody answered, and the main thread waited
+        // three seconds for that, the island frozen (Matthew, 2026-12-25:
+        // "clicking one and off the reply button ... freezes isle"; four of
+        // six times in the system log).
+        viewModel.$composing
+            .filter { $0 == nil }
+            .sink { [weak self] _ in self?.releaseField() }
+            .store(in: &cancellables)
         viewModel.$composing
             .map { $0 != nil }
             .removeDuplicates()
@@ -1291,6 +1303,12 @@ final class NotchWindowController {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.viewModel.endCompose() }
         }
+    }
+
+    /// Ends typing in the field on the key island, if it's in one.
+    private func releaseField() {
+        guard let window = keyIsland?.window, window.firstResponder is NSText else { return }
+        window.makeFirstResponder(nil)
     }
 
     /// Hands the keyboard back to the app that had it. The panel stops being
