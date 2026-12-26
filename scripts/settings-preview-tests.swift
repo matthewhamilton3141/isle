@@ -144,7 +144,7 @@ enum SettingsPreviewTests {
         // Which displays: re-places the islands, which waits for them to close.
         "displayScope",
         // Felt or heard, or said by the collapsed island, which an open one hides.
-        "haptics", "showWaitingStatus", "showBatteryEvents", "showDeviceBattery", "doneToastSeconds",
+        "haptics", "showWaitingStatus", "showStatusWords", "showBatteryEvents", "showDeviceBattery", "doneToastSeconds",
         // What an alert does, not how it looks.
         "expandOnAlert", "dismissAlertPanel", "keepAwakeWhileWorking", "guardCommands", "guardedCommands",
         // Sounds.

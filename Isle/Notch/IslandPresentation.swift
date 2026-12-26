@@ -215,7 +215,9 @@ final class IslandPresentation: ObservableObject {
         compactPanel = nil
         relaxProximity()
         isDropTarget = true
+        let wasOpen = state.isExpanded
         if !isHovering { beginOpen() }
+        tapIfTurned(from: wasOpen)
     }
 
     /// Lights the target under `point` (hosting view, top-left space), if
@@ -233,7 +235,7 @@ final class IslandPresentation: ObservableObject {
         guard isDropTarget else { return }
         isDropTarget = false
         litDropTarget = nil
-        if collapse { setHovering(false) }
+        if collapse { setHovering(false, byPointer: true) }
     }
 
     /// A keyboard shortcut opened the island: up now, and held (see
@@ -291,7 +293,15 @@ final class IslandPresentation: ObservableObject {
     /// pointer that's on its way off the island — a stray hover-in during the
     /// shrink is ignored until the notch has fully settled. A live-activity
     /// interrupt is unaffected: it opens through `hasLiveActivity`, not hover.
-    func setHovering(_ hovering: Bool) {
+    ///
+    /// `byPointer` when the pointer did it, by arriving, leaving, clicking or
+    /// dragging: then the trackpad taps, if the panel opened or closed for
+    /// it. Never otherwise. An alert opening the panel, or closing it once
+    /// it's dealt with, used to tap too, under a finger that was busy
+    /// somewhere else on the screen.
+    func setHovering(_ hovering: Bool, byPointer: Bool = false) {
+        let wasOpen = state.isExpanded
+        defer { if byPointer { tapIfTurned(from: wasOpen) } }
         if hovering {
             // Held compact, the pointer on the capsule is no visit.
             guard compactPanel == nil else { return }
@@ -311,6 +321,13 @@ final class IslandPresentation: ObservableObject {
                 self?.collapseLocked = false
             }
         }
+    }
+
+    /// Read off the alert rule itself: `opensForActivity` takes in a
+    /// dismissal a turn late.
+    private func tapIfTurned(from wasOpen: Bool) {
+        let isOpen = isHovering || (scope.isMain && content.autoExpandsForActivity)
+        if isOpen != wasOpen { content.playTransitionHaptic() }
     }
 
     /// Opens on the hover, through `expand`.
@@ -336,7 +353,7 @@ final class IslandPresentation: ObservableObject {
     func holdCompact(panel: CGSize) {
         compactPanel = panel
         relaxProximity()
-        setHovering(false)
+        setHovering(false, byPointer: true)
     }
 
     /// The pointer left the room the capsule was held compact in (or the
@@ -351,7 +368,7 @@ final class IslandPresentation: ObservableObject {
     func openFromClick() {
         guard !collapseLocked, !isHovering else { return }
         compactPanel = nil
-        setHovering(true)
+        setHovering(true, byPointer: true)
     }
 
     /// A pointer move on this island's screen: update the swell. `drawn` is
@@ -384,10 +401,12 @@ final class IslandPresentation: ObservableObject {
     /// alert is live and the user allows dismissing; the glyph stays until the
     /// alert resolves.
     func dismissAlert() {
+        let wasOpen = state.isExpanded
         guard scope.isMain, content.dismissAlert() else { return }
         // The pointer is still over the (large) panel at click time, so drop the
         // hover explicitly or it'd stay open as a hover-expand. The hover region
         // shrinks to the collapsed island, which the pointer is now outside of.
         isHovering = false
+        tapIfTurned(from: wasOpen)
     }
 }

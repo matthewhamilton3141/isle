@@ -1996,8 +1996,8 @@ almost everyone would give it is "all of them" anyway.
 ### Still to verify on real hardware
 - Two displays, hover each island in turn; the other must collapse.
 - Hotplug while hovering — the deferred sync must land on collapse, not during.
-- A Claude alert opens every island at once and one haptic fires, not N (the
-  0.35s throttle in `playTransitionHaptic` covers this).
+- A Claude alert opens every island at once and no haptic fires (since
+  2.0: the trackpad taps only for what the pointer did).
 - The idle collapsed pill on a non-notched display is a visible 180×32 black
   rectangle over the middle of a real menu bar. Clicks either side of it pass
   through, but whether it should shrink to a sliver when idle is an open design
@@ -2953,6 +2953,22 @@ background.
   to the space and left there: 0 of 22.
 - **Costs:** an open panel sits above other apps' menus.
 - Tests: `scripts/test-lift.sh`.
+
+## 2.0 — Quieter closed island · built (`feature/quieter-closed-island`)
+
+- **Icon only:** the closed island shows Claude's icon without its status word.
+  "Status words in the closed island" brings the word back
+  (`AppSettings.showStatusWords`, off by default, for updates too). Messages
+  that borrow the island (charger, meeting, another session done) keep their
+  words. Off the notch, Claude alone is a small round capsule.
+- **Cover, camera, waveform | Claude.** Claude's icon is at the right end past
+  a hairline, so it comes and goes without the music moving. The timer sits by
+  the cover. The floating capsule has the same order.
+- **Usage limit** is amber pause bars; it was the approval's "!".
+- **Haptics:** the trackpad taps only when the pointer opens or closes the
+  island. Alerts opening the panel, and closing it once dealt with, used to tap
+  wherever the pointer was. So did shortcuts and the Settings preview.
+- Tests: `scripts/test-closed-island.sh`, `test-haptics.sh`.
 
 ## Parked — pending research
 

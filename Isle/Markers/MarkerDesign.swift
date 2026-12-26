@@ -117,7 +117,9 @@ struct MarkerDesign: Codable, Equatable {
             return MarkerDesign(dots: cross, colorMode: .fixed, fixedColorHex: Hex.red,
                                 animation: .blink, speed: 3.0, intensity: 1.0, ghost: true)
         case .rateLimited:
-            return MarkerDesign(dots: exclamation, colorMode: .fixed, fixedColorHex: Hex.amber,
+            // On hold until it resets. Not the approval's "!": the closed
+            // island may show no word to tell them apart by.
+            return MarkerDesign(dots: pauseBars, colorMode: .fixed, fixedColorHex: Hex.amber,
                                 animation: .blink, speed: 2.0, intensity: 1.0, ghost: true)
         case .networkOffline:
             return MarkerDesign(dots: cross, colorMode: .fixed, fixedColorHex: Hex.gray,

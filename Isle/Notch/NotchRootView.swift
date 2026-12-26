@@ -125,8 +125,8 @@ struct NotchRootView: View {
             if viewModel.isCollapsedIdle {
                 return metrics.notchSize
             }
-            // Sized to the per-side content: music on the left, Claude on the
-            // right, so the shape grows exactly as much as it needs.
+            // Sized to the per-side content: the album on the left, the
+            // waveform and Claude on the right, so the shape grows exactly as much as it needs.
             let sides = viewModel.collapsedSideWidths
             return CGSize(
                 width: metrics.notchSize.width + sides.leading + sides.trailing + Self.collapsedHPadding,
@@ -242,7 +242,7 @@ struct NotchRootView: View {
             : expandedHeight > NotchMetrics.expandedSize.height ? .notchOpen : .notchClose
     }
 
-    /// The collapsed sides are asymmetric (Claude's side is usually wider), so
+    /// The collapsed sides are asymmetric (one side usually holds more), so
     /// shift the shape to keep the camera cutout centred under the housing.
     private var collapsedShift: CGFloat {
         // Off the notch there's no camera to stay centred under; the window
@@ -385,11 +385,6 @@ struct NotchRootView: View {
             // Closing hands the fade back to the live frame, so the content
             // fades out with the shrinking panel and in again on the next open.
             if !current.isExpanded { openSettled = false }
-            // Only on the open/close transition itself, not on changes between
-            // the two expanded states — those aren't a gesture the user made
-            // and buzzing for them would feel random. Once, from the panel.
-            guard previous.isExpanded != current.isExpanded, glassLayer != .materialOnly else { return }
-            viewModel.playTransitionHaptic()
         }
         .environment(\.islandGlassLayer, glassLayer)
     }

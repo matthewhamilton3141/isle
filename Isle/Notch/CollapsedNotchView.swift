@@ -5,9 +5,10 @@
 //
 //  Nothing may be drawn in the middle — that's where the actual camera is.
 //  So this is a left cluster, a spacer the width of the cutout, and a right
-//  cluster. The camera itself acts as the divider: music (album + waveform)
-//  groups on the left, Claude (dots + a short status word) on the right, so
-//  the two sources read as two mini-displays rather than a jumbled row. The
+//  cluster. The camera itself acts as the divider for the music: the album on its left,
+//  the waveform on its right. Claude (its icon, and a status word if asked
+//  for) is at the right end, past a hairline, so it comes and goes without
+//  the music moving. The
 //  per-side widths come from the view model (CollapsedSize) so the shape is
 //  sized and centred to match.
 //
@@ -63,7 +64,7 @@ struct CollapsedNotchView: View {
         .padding(.horizontal, 4)
     }
 
-    // MARK: - Left (music)
+    // MARK: - Left (the album, the timer)
 
     @ViewBuilder
     private var leading: some View {
@@ -73,57 +74,57 @@ struct CollapsedNotchView: View {
             // whatever was there slides back into exactly the same spot when
             // the toast ends.
             toastSymbol(toast)
-        } else if viewModel.shouldSplitCollapsed {
-            // Music cluster: album + waveform, waveform tucked toward the camera.
-            // Kept in place even during a Claude alert — the alert sits on the
-            // right rather than displacing the music.
+        } else if viewModel.claudeAtEnd || viewModel.hasMusicActivity {
+            // The album, then the timer. One branch whether or not Claude is
+            // here, so the album is the same view and never moves for it.
             HStack(spacing: CollapsedSize.gap) {
-                artworkThumbnail
-                // No held seat here: Claude is already on the other side of
-                // the camera, so with the waveform off the space goes back and
-                // the island narrows — see NotchViewModel.waveSlot.
-                if viewModel.showsWaveform {
-                    equalizer(width: CollapsedSize.wave)
-                }
+                if viewModel.hasMusicActivity { artworkThumbnail }
+                if viewModel.hasPomodoroActivity { pomodoroCluster }
             }
         } else if viewModel.isClaudeSolo {
-            // Claude solo: the dot glyph sits to the left of the camera, in the
-            // album cover's footprint so switching music↔Claude keeps it put.
-            claudeDots(size: CollapsedSize.album)
+            // Claude solo with its word: the two straddle the camera, the icon
+            // in the album cover's footprint.
+            claudeIcon
         } else if viewModel.isPomodoroSolo {
             // Timer solo: the ring takes the same footprint for the same reason.
             pomodoroRing(size: CollapsedSize.album)
-        } else if viewModel.hasMusicActivity {
-            artworkThumbnail
         } else {
             EmptyView()
         }
     }
 
-    // MARK: - Right (Claude / waveform)
+    // MARK: - Right (the waveform, Claude)
 
     @ViewBuilder
     private var trailing: some View {
         if let toast = viewModel.collapsedToast {
             toastText(toast)
-        } else if viewModel.shouldSplitCollapsed {
-            // Split: the Claude cluster rides on the right beside the music —
-            // dots next to the camera, status word beside them — and the timer
-            // cluster follows it when both are live.
-            HStack(spacing: CollapsedSize.gap) {
-                if viewModel.hasClaudeActivity {
-                    claudeDots(size: CollapsedSize.dots)
-                    statusText
+        } else if viewModel.claudeAtEnd || viewModel.hasMusicActivity {
+            // The waveform by the camera, then Claude at the end, past a
+            // hairline. With the waveform off its seat is held only while
+            // Claude isn't here to take it (see NotchViewModel.waveSlot).
+            HStack(spacing: 0) {
+                if viewModel.hasMusicActivity, viewModel.showsWaveform || !viewModel.hasClaudeActivity {
+                    waveformSlot
                 }
-                if viewModel.pomodoroOnTrailingSide {
-                    pomodoroCluster
+                if viewModel.hasClaudeActivity {
+                    if viewModel.waveSlot > 0 {
+                        Capsule()
+                            .fill(.islandSecondary(IslandFloat.dividerOpacity))
+                            .frame(width: IslandFloat.divider.width, height: IslandFloat.divider.height)
+                            .padding(.horizontal, CollapsedSize.dividerGap)
+                    }
+                    claudeIcon
+                    if !viewModel.collapsedStatusText.isEmpty {
+                        statusText.padding(.leading, CollapsedSize.gap)
+                    }
                 }
             }
         } else if viewModel.isClaudeSolo {
-            // Claude solo: only the status word here; the dots are on the left.
+            // Claude solo with its word: the icon is on the left.
             // A live timer tags along after the word.
             HStack(spacing: CollapsedSize.gap) {
-                statusText
+                if !viewModel.collapsedStatusText.isEmpty { statusText }
                 if viewModel.pomodoroOnTrailingSide {
                     pomodoroCluster
                 }
@@ -131,15 +132,13 @@ struct CollapsedNotchView: View {
         } else if viewModel.isPomodoroSolo {
             // Timer solo: only the clock here; the ring is on the left.
             pomodoroClock
-        } else if viewModel.hasMusicActivity {
-            waveformSlot
         } else {
             EmptyView()
         }
     }
 
     /// The waveform, or an empty frame of the same size when it's switched
-    /// off. Music-solo only: the empty seat is what keeps the album and the
+    /// off. Without Claude only: the empty seat is what keeps the album and the
     /// waveform's place even either side of the camera.
     @ViewBuilder
     private var waveformSlot: some View {
@@ -212,6 +211,13 @@ struct CollapsedNotchView: View {
 
     // MARK: - Pieces
 
+    /// Claude's icon on the notch: a little smaller than the album cover, in
+    /// the middle of the cover's footprint, so the sides measure the same.
+    private var claudeIcon: some View {
+        claudeDots(size: CollapsedSize.claude)
+            .frame(width: CollapsedSize.album, height: CollapsedSize.album)
+    }
+
     func claudeDots(size: CGFloat) -> some View {
         ClaudeStatusGlyphView(
             state: viewModel.claudeState,
@@ -220,6 +226,10 @@ struct CollapsedNotchView: View {
             tint: viewModel.workingTint
         )
         .frame(width: size, height: size)
+        // The word, when it's drawn, says it.
+        .accessibilityElement()
+        .accessibilityLabel("Claude: \(viewModel.collapsedStatusWord)")
+        .accessibilityHidden(!viewModel.collapsedStatusText.isEmpty)
     }
 
     private var statusText: some View { statusText(fontSize: CollapsedSize.statusFontSize) }

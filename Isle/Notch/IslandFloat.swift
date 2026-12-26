@@ -143,7 +143,7 @@ enum IslandFloat {
     static let coverRadius: CGFloat = 6.5
 
     /// Claude's status marker, and the timer's ring.
-    static let marker: CGFloat = 20
+    static let marker: CGFloat = 17
     static let ring: CGFloat = 18
 
     /// The waveform, the size it is on the notch.
@@ -208,7 +208,7 @@ enum IslandFloat {
         /// A toast borrows the whole capsule: its text's width.
         var toast: CGFloat?
         var music: Music?
-        /// Claude: the status text's width.
+        /// Claude: the status text's width, 0 for the icon alone.
         var claude: CGFloat?
         /// The timer: its clock's width.
         var timer: CGFloat?
@@ -226,19 +226,26 @@ enum IslandFloat {
         var leadingMark: CGFloat {
             if toast != nil { return IslandFloat.toastGlyph }
             if music != nil { return IslandFloat.cover }
-            if claude != nil { return IslandFloat.marker }
-            return IslandFloat.ring
+            if timer != nil { return IslandFloat.ring }
+            return IslandFloat.marker
         }
 
-        /// Each cluster's width, in the order they're drawn: music, Claude,
-        /// the timer.
+        /// The inset at the other end: text's, or, when Claude's icon alone
+        /// comes last, a mark's, so the icon by itself sits in the middle.
+        var trailingInset: CGFloat {
+            toast == nil && claude == 0
+                ? IslandFloat.leadingInset(mark: IslandFloat.marker) : IslandFloat.trailingInset
+        }
+
+        /// Each cluster's width, in the order they're drawn: the music,
+        /// the timer, Claude.
         var clusterWidths: [CGFloat] {
             let f = IslandFloat.self
             if let toast { return [f.toastGlyph + f.markGap + toast] }
             var widths: [CGFloat] = []
             if let music { widths.append(f.cover + f.markGap + music.label + (music.wave ? f.waveGap + f.wave.width : 0)) }
-            if let claude { widths.append(f.marker + f.markGap + claude) }
             if let timer { widths.append(f.ring + f.markGap + timer) }
+            if let claude { widths.append(f.marker + (claude > 0 ? f.markGap + claude : 0)) }
             return widths
         }
 
@@ -249,7 +256,7 @@ enum IslandFloat {
             let f = IslandFloat.self
             let widths = clusterWidths
             let between = CGFloat(widths.count - 1) * (2 * f.clusterGap + f.divider.width)
-            let width = f.leadingInset(mark: leadingMark) + widths.reduce(0, +) + between + f.trailingInset
+            let width = f.leadingInset(mark: leadingMark) + widths.reduce(0, +) + between + trailingInset
             return CGSize(width: width.rounded(.up), height: f.pillHeight)
         }
     }
