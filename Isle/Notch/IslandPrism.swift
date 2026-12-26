@@ -1168,9 +1168,6 @@ extension IslandPrism {
         /// How strong the light along the edge is (`PrismEdgeLight`); 0 for
         /// none.
         var edgeLight: Double
-        /// How much of the flowing colour in the pane is laid over the glass
-        /// (`PrismFlow`), 0 to 1; 0 for none.
-        var flow: Double = 0
 
         static let prism = Look(
             lip: IslandPrism.lip, sideLip: IslandPrism.sideLip, rim: IslandPrism.rim, rimFeather: IslandPrism.rimFeather,
@@ -1189,7 +1186,9 @@ extension IslandPrism {
         /// Then the shine, after two pictures Matthew sent (2026-12-26): a
         /// crystal ("make it like less intense") for the double rim, and
         /// iridescent folded glass ("not a ribbon specifically, but like that
-        /// effect") for the colour, deep in the pane and bright on the rim.
+        /// effect") for the colour on it. The pane itself stays clear: with
+        /// the colour and its folds inside too, "the inside looks really
+        /// weird", but the rim "looks so clean".
         /// No bar, no frost behind the content and no colour in the corners
         /// alone: Matthew has turned each of those down.
         static let mu = Look(
@@ -1197,25 +1196,11 @@ extension IslandPrism {
             bottomCornerRadius: 27, horizonFeather: 12,
             edgeTint: 0.07, lipTint: 0.03,
             cap: 0.28, capStrength: 0.78, scrim: 0.08,
-            spreadAcross: 10, spreadDown: 3, edgeLight: 1, flow: 0.46)
+            spreadAcross: 10, spreadDown: 3, edgeLight: 1)
 
         /// What pure white behind the content comes out as, 0 to 1.
         var lightest: Double {
-            glassOverWhite * (1 - scrim)
-        }
-
-        private var glassOverWhite: Double {
-            (capStrength * cap + (1 - capStrength)) * (1 - edgeTint)
-        }
-
-        /// The brightest the flowing colour gets over pure white, as relative
-        /// luminance: what white text has to be read on at worst.
-        var brightestLuminance: Double {
-            func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-            return IslandPrism.flowDeep.all.map { c in
-                func over(_ c: Double) -> Double { linear((glassOverWhite * (1 - flow) + c * flow) * (1 - scrim)) }
-                return 0.2126 * over(c.r) + 0.7152 * over(c.g) + 0.0722 * over(c.b)
-            }.max() ?? 0
+            (capStrength * cap + (1 - capStrength)) * (1 - edgeTint) * (1 - scrim)
         }
     }
 
@@ -1234,25 +1219,14 @@ extension IslandPrism {
     struct FlowPalette {
         var around: [FlowColor]
         var ink: FlowColor, coral: FlowColor, pink: FlowColor
-
-        var all: [FlowColor] { around + [ink, coral, pink] }
     }
 
-    /// At full brightness, for the rim, where nothing is read.
+    /// Bright and pale: it is only on the rim, where nothing is read.
     static let flowBright = FlowPalette(
         around: [FlowColor(r: 0.36, g: 0.84, b: 0.76), FlowColor(r: 0.76, g: 0.95, b: 0.94), FlowColor(r: 0.44, g: 0.68, b: 1.00),
                  FlowColor(r: 0.20, g: 0.36, b: 0.92), FlowColor(r: 0.40, g: 0.62, b: 0.98), FlowColor(r: 0.72, g: 0.93, b: 0.94),
                  FlowColor(r: 0.06, g: 0.50, b: 0.48)],
         ink: FlowColor(r: 0.07, g: 0.05, b: 0.42), coral: FlowColor(r: 1.00, g: 0.50, b: 0.46), pink: FlowColor(r: 1.00, g: 0.74, b: 0.88))
-
-    /// The same for the pane, under the text: each deep enough that white
-    /// reads on it, so it is the glass that is coloured. The pale ones laid
-    /// on thin turned to mud.
-    static let flowDeep = FlowPalette(
-        around: [FlowColor(r: 0.08, g: 0.44, b: 0.41), FlowColor(r: 0.20, g: 0.52, b: 0.56), FlowColor(r: 0.14, g: 0.38, b: 0.74),
-                 FlowColor(r: 0.08, g: 0.18, b: 0.60), FlowColor(r: 0.13, g: 0.34, b: 0.72), FlowColor(r: 0.20, g: 0.50, b: 0.60),
-                 FlowColor(r: 0.00, g: 0.20, b: 0.21)],
-        ink: FlowColor(r: 0.04, g: 0.02, b: 0.24), coral: FlowColor(r: 0.76, g: 0.30, b: 0.32), pink: FlowColor(r: 0.56, g: 0.32, b: 0.54))
 
     /// A place where the glass folds over itself: a curve, strongest at `x`
     /// and gone `reach` to either side, so it surfaces and melts away.

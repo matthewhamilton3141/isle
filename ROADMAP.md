@@ -3016,12 +3016,11 @@ Prism keeps its own numbers, and a test holds it to them.
 
 The shine follows two pictures Matthew sent: a crystal ("make it like less
 intense") for the double rim, and iridescent folded glass ("not a ribbon
-specifically, but like that effect") for the colour. Ink blue, teal and mint
-run through the pane in long curves, with two creases in coral and ink that
-surface and melt away; the rim shows the same at full brightness. It is one
-still picture (`PrismFlow`) that drifts into place with the open and then
-rests. White text still reads at 4.5 to 1 over a white window, on every colour
-of it (`IslandPrism.flowDeep`).
+specifically, but like that effect") for the colour. The colour is on the
+rim alone, cut from one still picture (`PrismFlow`) that drifts into place with
+the open and then rests. It ran through the pane as well for a build, folds and
+all; Matthew liked the rim and found the inside "really weird", so the pane is
+clear glass.
 
 ## Parked — pending research
 

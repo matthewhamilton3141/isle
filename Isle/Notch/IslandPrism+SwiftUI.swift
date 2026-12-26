@@ -437,7 +437,7 @@ struct PrismPaneInsets: Equatable {
 /// The crystal's edge: a thin bright line just inside the outline and a
 /// fainter one deeper in, the two faces of a thick piece of glass, with the
 /// light gathered in two places along the way, over a rim in the bright
-/// colours of the flow (`PrismFlow`), the same folds the pane shows deeper.
+/// colours of the flow (`PrismFlow`).
 /// A cover's own colours (`colors`) glow softly in the glass
 /// behind it; with none it is clear, whatever the accent is, since an accent
 /// as muted as slate made it a grey line (Matthew, 2026-12-25).
@@ -464,7 +464,7 @@ struct PrismEdgeLight: View {
                     .blur(radius: 4)
                     .opacity(0.32)
             }
-            PrismFlow(colors: .bright, progress: progress)
+            PrismFlow(progress: progress)
                 .mask { shape.stroke(.white, lineWidth: 8).blur(radius: 1.6) }
                 .opacity(0.6)
             // Its middle, where the light is still white.
@@ -512,24 +512,20 @@ struct PrismEdgeLight: View {
     }
 }
 
-/// Colour flowing through the glass: long soft curves from ink blue through
-/// teal and mint, with a crease or two where it folds over in coral and ink. `.deep`
-/// lies in the pane, drawn with the glass under the camera's black and
-/// everything the panel shows; `.bright` is the rim's.
+/// The colour on the rim, cut from a picture of colour flowing through
+/// glass: long soft curves from blue through teal and mint, with a crease or
+/// two where it folds over in coral and ink.
 ///
 /// A still picture, made once. It drifts into place as the panel opens
 /// (`progress`), as a reflection does when glass turns, and then rests.
 struct PrismFlow: View {
-    enum Colors { case deep, bright }
-
-    var colors: Colors
     var progress: Double = 1
 
     /// How much wider than the pane the picture is, for the drift.
     private static let spare: CGFloat = 1.3
 
     var body: some View {
-        if let image = colors == .deep ? Self.deep : Self.bright {
+        if let image = Self.picture {
             GeometryReader { proxy in
                 let w = proxy.size.width * Self.spare
                 Image(decorative: image, scale: 1)
@@ -544,8 +540,7 @@ struct PrismFlow: View {
         }
     }
 
-    private static let deep = make(IslandPrism.flowDeep)
-    private static let bright = make(IslandPrism.flowBright)
+    private static let picture = make(IslandPrism.flowBright)
 
     private static func make(_ palette: IslandPrism.FlowPalette) -> CGImage? {
         let width = 400, height = 200
