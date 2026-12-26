@@ -1168,9 +1168,9 @@ extension IslandPrism {
         /// How strong the light along the edge is (`PrismEdgeLight`); 0 for
         /// none.
         var edgeLight: Double
-        /// How strong the split light across the pane is, of `splitLight` as it
-        /// stands (`PrismCaustic`); 0 for none.
-        var caustic: Double = 0
+        /// How much of the flowing colour in the pane is laid over the glass
+        /// (`PrismFlow`), 0 to 1; 0 for none.
+        var flow: Double = 0
 
         static let prism = Look(
             lip: IslandPrism.lip, sideLip: IslandPrism.sideLip, rim: IslandPrism.rim, rimFeather: IslandPrism.rimFeather,
@@ -1186,16 +1186,18 @@ extension IslandPrism {
         /// camera (`ClaudePanelLayout.wingClearance`), and at 32 it ran on
         /// under them (Matthew, 2026-12-25: "it takes too much space and
         /// starts like getting close to other elements").
-        /// Then the shine, after the crystal in the picture Matthew sent
-        /// ("make it like less intense"): a layered rim with glints that split
-        /// into colours, and a faint patch of split light in the pane. No bar, no frost behind the content and no colour in the
-        /// corners alone: Matthew has turned each of those down.
+        /// Then the shine, after two pictures Matthew sent (2026-12-26): a
+        /// crystal ("make it like less intense") for the double rim, and
+        /// iridescent folded glass ("not a ribbon specifically, but like that
+        /// effect") for the colour, deep in the pane and bright on the rim.
+        /// No bar, no frost behind the content and no colour in the corners
+        /// alone: Matthew has turned each of those down.
         static let mu = Look(
             lip: 6, sideLip: 6, rim: 10, rimFeather: 5,
             bottomCornerRadius: 27, horizonFeather: 12,
             edgeTint: 0.07, lipTint: 0.03,
             cap: 0.28, capStrength: 0.78, scrim: 0.08,
-            spreadAcross: 10, spreadDown: 3, edgeLight: 1, caustic: 0.72)
+            spreadAcross: 10, spreadDown: 3, edgeLight: 1, flow: 0.46)
 
         /// What pure white behind the content comes out as, 0 to 1.
         var lightest: Double {
@@ -1206,39 +1208,87 @@ extension IslandPrism {
             (capStrength * cap + (1 - capStrength)) * (1 - edgeTint)
         }
 
-        /// The brightest the split light gets over pure white, as relative
+        /// The brightest the flowing colour gets over pure white, as relative
         /// luminance: what white text has to be read on at worst.
         var brightestLuminance: Double {
             func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-            func luminance(_ light: Light, _ strength: Double) -> Double {
-                let a = light.alpha * strength
-                func over(_ c: Double) -> Double { linear((glassOverWhite * (1 - a) + c * a) * (1 - scrim)) }
-                return 0.2126 * over(light.r) + 0.7152 * over(light.g) + 0.0722 * over(light.b)
-            }
-            return IslandPrism.splitLight.map { luminance($0, caustic) }.max() ?? 0
+            return IslandPrism.flowDeep.all.map { c in
+                func over(_ c: Double) -> Double { linear((glassOverWhite * (1 - flow) + c * flow) * (1 - scrim)) }
+                return 0.2126 * over(c.r) + 0.7152 * over(c.g) + 0.0722 * over(c.b)
+            }.max() ?? 0
         }
     }
 
-    /// One colour of split light, and how much of it is laid over the glass.
-    struct Light: Equatable {
-        var at: Double
+    /// A colour of the flow, 0 to 1 each.
+    struct FlowColor: Equatable {
         var r: Double, g: Double, b: Double
-        var alpha: Double
+
+        func mixed(with other: FlowColor, by k: Double) -> FlowColor {
+            FlowColor(r: r + (other.r - r) * k, g: g + (other.g - g) * k, b: b + (other.b - b) * k)
+        }
     }
 
-    /// White light through a prism, violet to red, brightest and palest in
-    /// the middle. The pale colours are the thinnest: they are what would
-    /// wash out white text over a bright window. The deep ones can be laid on
-    /// thicker for the same reading. Tune here.
-    static let splitLight: [Light] = [
-        Light(at: 0.00, r: 0.42, g: 0.20, b: 0.95, alpha: 0),
-        Light(at: 0.12, r: 0.42, g: 0.22, b: 1.00, alpha: 0.30),
-        Light(at: 0.26, r: 0.16, g: 0.38, b: 1.00, alpha: 0.32),
-        Light(at: 0.40, r: 0.45, g: 0.85, b: 1.00, alpha: 0.15),
-        Light(at: 0.52, r: 1.00, g: 1.00, b: 0.97, alpha: 0.13),
-        Light(at: 0.64, r: 1.00, g: 0.86, b: 0.40, alpha: 0.15),
-        Light(at: 0.76, r: 1.00, g: 0.50, b: 0.14, alpha: 0.24),
-        Light(at: 0.88, r: 0.96, g: 0.20, b: 0.12, alpha: 0.24),
-        Light(at: 1.00, r: 0.90, g: 0.12, b: 0.16, alpha: 0),
+    /// The flow's colours: the ones the glass runs through, evenly spaced
+    /// and meeting at the ends, and a crease's: ink on the side it falls
+    /// away, coral at the lip and pink beyond it. Tune here.
+    struct FlowPalette {
+        var around: [FlowColor]
+        var ink: FlowColor, coral: FlowColor, pink: FlowColor
+
+        var all: [FlowColor] { around + [ink, coral, pink] }
+    }
+
+    /// At full brightness, for the rim, where nothing is read.
+    static let flowBright = FlowPalette(
+        around: [FlowColor(r: 0.36, g: 0.84, b: 0.76), FlowColor(r: 0.76, g: 0.95, b: 0.94), FlowColor(r: 0.44, g: 0.68, b: 1.00),
+                 FlowColor(r: 0.20, g: 0.36, b: 0.92), FlowColor(r: 0.40, g: 0.62, b: 0.98), FlowColor(r: 0.72, g: 0.93, b: 0.94),
+                 FlowColor(r: 0.06, g: 0.50, b: 0.48)],
+        ink: FlowColor(r: 0.07, g: 0.05, b: 0.42), coral: FlowColor(r: 1.00, g: 0.50, b: 0.46), pink: FlowColor(r: 1.00, g: 0.74, b: 0.88))
+
+    /// The same for the pane, under the text: each deep enough that white
+    /// reads on it, so it is the glass that is coloured. The pale ones laid
+    /// on thin turned to mud.
+    static let flowDeep = FlowPalette(
+        around: [FlowColor(r: 0.08, g: 0.44, b: 0.41), FlowColor(r: 0.20, g: 0.52, b: 0.56), FlowColor(r: 0.14, g: 0.38, b: 0.74),
+                 FlowColor(r: 0.08, g: 0.18, b: 0.60), FlowColor(r: 0.13, g: 0.34, b: 0.72), FlowColor(r: 0.20, g: 0.50, b: 0.60),
+                 FlowColor(r: 0.00, g: 0.20, b: 0.21)],
+        ink: FlowColor(r: 0.04, g: 0.02, b: 0.24), coral: FlowColor(r: 0.76, g: 0.30, b: 0.32), pink: FlowColor(r: 0.56, g: 0.32, b: 0.54))
+
+    /// A place where the glass folds over itself: a curve, strongest at `x`
+    /// and gone `reach` to either side, so it surfaces and melts away.
+    /// `over` and `under` are how far its light and its dark spread.
+    private struct FlowCrease {
+        var x: Double, reach: Double, over: Double, under: Double
+        var curve: (Double) -> Double
+    }
+
+    private static let flowCreases = [
+        FlowCrease(x: 1.40, reach: 0.42, over: 0.15, under: 0.15) { 0.54 - 0.21 * tanh(($0 - 1.38) * 5) + 0.04 * sin(5 * $0) },
+        FlowCrease(x: 0.52, reach: 0.42, over: 0.10, under: 0.10) { 0.36 + 0.13 * sin(3.4 * $0 + 0.2) },
     ]
+
+    /// The flow at a point, `x` (0 to 2) and `y` (0 to 1) in heights of its
+    /// picture. Each axis is bent by the other, so the colours run in long
+    /// curves and never in stripes.
+    static func flowColor(x: Double, y: Double, in palette: FlowPalette) -> FlowColor {
+        let a = x + 0.22 * sin(2.3 * y + 0.8 * x + 0.6)
+        let b = y + 0.20 * sin(2.1 * a + 0.4) + 0.07 * sin(4.3 * a + 2.2 * y + 1)
+        let phase = 0.10 + 0.42 * a + 0.40 * b + 0.10 * sin(2.6 * a - 2 * b)
+        let n = palette.around.count
+        let along = (phase - phase.rounded(.down)) * Double(n), i = min(Int(along), n - 1), k = along - Double(i)
+        var color = palette.around[i].mixed(with: palette.around[(i + 1) % n], by: k * k * (3 - 2 * k))
+        for crease in flowCreases {
+            let u = (x - crease.x) / crease.reach
+            guard abs(u) < 1 else { continue }
+            let fade = pow(1 - u * u, 1.3)
+            let line = crease.curve(x), slope = (crease.curve(x + 0.002) - line) / 0.002
+            let d = (y - line) / (1 + slope * slope).squareRoot()
+            // Smoothed over a point or so, or the line comes out as steps.
+            let t = min(max((d + 0.006) / 0.012, 0), 1), below = t * t * (3 - 2 * t)
+            color = color.mixed(with: palette.pink, by: 0.75 * fade * (1 - below) * exp(-pow(d / crease.over, 2)))
+            color = color.mixed(with: palette.coral, by: 0.75 * fade * (1 - below) * exp(-abs(d) / (crease.over * 0.32)))
+            color = color.mixed(with: palette.ink, by: 0.9 * fade * below * exp(-pow(abs(d) / crease.under, 1.3)))
+        }
+        return color
+    }
 }

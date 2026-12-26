@@ -436,10 +436,9 @@ struct PrismPaneInsets: Equatable {
 
 /// The crystal's edge: a thin bright line just inside the outline and a
 /// fainter one deeper in, the two faces of a thick piece of glass, with the
-/// light gathered in two places along the way. White light split a little:
-/// the line is drawn once each in red, green and blue a hair apart, so it is
-/// white with a fringe of colour, and each bright place opens into a short
-/// spectrum. A cover's own colours (`colors`) glow softly in the glass
+/// light gathered in two places along the way, over a rim in the bright
+/// colours of the flow (`PrismFlow`), the same folds the pane shows deeper.
+/// A cover's own colours (`colors`) glow softly in the glass
 /// behind it; with none it is clear, whatever the accent is, since an accent
 /// as muted as slate made it a grey line (Matthew, 2026-12-25).
 ///
@@ -465,9 +464,9 @@ struct PrismEdgeLight: View {
                     .blur(radius: 4)
                     .opacity(0.32)
             }
-            // The spectrum a bright place opens into.
-            shape.stroke(LinearGradient(stops: flares, startPoint: .leading, endPoint: .trailing), lineWidth: 9)
-                .blur(radius: 1.8)
+            PrismFlow(colors: .bright, progress: progress)
+                .mask { shape.stroke(.white, lineWidth: 8).blur(radius: 1.6) }
+                .opacity(0.6)
             // Its middle, where the light is still white.
             shape.stroke(.white, lineWidth: 4)
                 .blur(radius: 1)
@@ -479,15 +478,10 @@ struct PrismEdgeLight: View {
                 .compositingGroup()
                 .mask { glints(rest: 0.12) }
                 .opacity(0.42)
-            // The near one, split.
-            ZStack {
-                shape.stroke(Color(red: 1, green: 0, blue: 0), lineWidth: 2.2).offset(x: -0.7, y: -0.45)
-                shape.stroke(Color(red: 0, green: 1, blue: 0), lineWidth: 2.2).blendMode(.plusLighter)
-                shape.stroke(Color(red: 0, green: 0, blue: 1), lineWidth: 2.2).offset(x: 0.7, y: 0.45).blendMode(.plusLighter)
-            }
-            .compositingGroup()
-            .mask { glints(rest: 0.34) }
-            .opacity(0.9)
+            // The near one.
+            shape.stroke(.white, lineWidth: 2)
+                .mask { glints(rest: 0.22) }
+                .opacity(0.9)
         }
         .clipShape(shape)
         .mask {
@@ -516,55 +510,56 @@ struct PrismEdgeLight: View {
         }
         return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
     }
-
-    /// A short spectrum over each bright place, clear between them.
-    private var flares: [Gradient.Stop] {
-        places.flatMap { place in
-            IslandPrism.splitLight.map { light in
-                Gradient.Stop(color: Color(.sRGB, red: light.r, green: light.g, blue: light.b, opacity: min(light.alpha * 1.7, 1) * place.strength),
-                              location: place.at + (light.at - 0.5) * place.width * 2)
-            }
-        }
-    }
 }
 
-/// Light split on its way through the glass: a slanted patch across the
-/// pane, violet and blue on one side of a pale middle and orange and red on
-/// the other, brightest low in the pane and gone toward the top. Drawn with the glass, under the camera's
-/// black and everything the panel shows. It slides into place as the panel
-/// opens, as the edge's light does.
-struct PrismCaustic: View {
-    var strength: Double
+/// Colour flowing through the glass: long soft curves from ink blue through
+/// teal and mint, with a crease or two where it folds over in coral and ink. `.deep`
+/// lies in the pane, drawn with the glass under the camera's black and
+/// everything the panel shows; `.bright` is the rim's.
+///
+/// A still picture, made once. It drifts into place as the panel opens
+/// (`progress`), as a reflection does when glass turns, and then rests.
+struct PrismFlow: View {
+    enum Colors { case deep, bright }
+
+    var colors: Colors
     var progress: Double = 1
 
+    /// How much wider than the pane the picture is, for the drift.
+    private static let spare: CGFloat = 1.3
+
     var body: some View {
-        GeometryReader { proxy in
-            let w = proxy.size.width, h = proxy.size.height
-            ZStack {
-                patch(length: h * 2.1, width: min(w * 0.2, 110))
-                    .rotationEffect(.degrees(38))
-                    .position(x: w * 0.7, y: h * 0.72)
-                patch(length: h * 1.1, width: 26)
-                    .opacity(0.7)
-                    .rotationEffect(.degrees(52))
-                    .position(x: w * 0.3, y: h * 0.86)
+        if let image = colors == .deep ? Self.deep : Self.bright {
+            GeometryReader { proxy in
+                let w = proxy.size.width * Self.spare
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: w, height: max(w / 2, proxy.size.height))
+                    .position(x: proxy.size.width / 2 + (min(max(progress, 0), 1.2) - 1) * (w - proxy.size.width) / 2,
+                              y: proxy.size.height / 2)
             }
-            .offset(x: (min(progress, 1.2) - 1) * w * 0.7)
+            .clipped()
+            .allowsHitTesting(false)
         }
-        .opacity(strength)
-        .allowsHitTesting(false)
     }
 
-    private func patch(length: CGFloat, width: CGFloat) -> some View {
-        Ellipse()
-            .fill(LinearGradient(
-                stops: IslandPrism.splitLight.map {
-                    .init(color: Color(.sRGB, red: $0.r, green: $0.g, blue: $0.b, opacity: $0.alpha), location: $0.at)
-                },
-                startPoint: .leading, endPoint: .trailing
-            ))
-            .frame(width: width, height: length)
-            .mask { LinearGradient(colors: [.clear, .white.opacity(0.35), .white, .white, .clear], startPoint: .top, endPoint: .bottom) }
-            .blur(radius: 8)
+    private static let deep = make(IslandPrism.flowDeep)
+    private static let bright = make(IslandPrism.flowBright)
+
+    private static func make(_ palette: IslandPrism.FlowPalette) -> CGImage? {
+        let width = 400, height = 200
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                let c = IslandPrism.flowColor(x: Double(column) / Double(height), y: Double(row) / Double(height), in: palette)
+                let at = (row * width + column) * 4
+                pixels[at] = UInt8(c.r * 255); pixels[at + 1] = UInt8(c.g * 255); pixels[at + 2] = UInt8(c.b * 255)
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
