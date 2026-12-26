@@ -3038,8 +3038,10 @@ rim alone, and it is the cover's; with no cover, blue and teal. It ran through
 the pane as well for a build, folds and all, and Matthew found the inside
 "really weird". Nor did he want bare glass ("not just grainy transparency, I
 want shiny reflection"): the cap is deep enough that what is behind doesn't
-show as grain, and one curved sheen lies over it (`PrismGloss`), sliding into
-place with the open and then still.
+show as grain, and soft light lies over it from the top left (`PrismGloss`),
+sliding into place with the open and then still. It has no edge: a sheen that
+stopped at a curve was "the right idea, but I don't like the whole line
+thing".
 
 ## Parked — pending research
 

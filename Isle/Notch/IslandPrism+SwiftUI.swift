@@ -527,16 +527,15 @@ struct PrismEdgeLight: View {
     }
 }
 
-/// The reflection in Mu's pane: light from above on polished glass, one
-/// broad sheen that grows toward a curved edge and stops there, and a
-/// little of the cover's colour coming back off the far corner. Drawn over
+/// The reflection in Mu's pane: soft light from above lying on polished
+/// glass, the glass deeper away from it, and a little of the cover's colour
+/// coming back off the far corner. No edge anywhere: it was a sheen that
+/// stopped at a curve, and before that straight stripes, and Matthew wanted
+/// neither ("right idea, but i dont like the whole line thing"). Drawn over
 /// the cap and under the camera's black and everything the panel shows. It
 /// slides into place as the panel opens (`progress`), then rests.
-///
-/// Matthew asked for "shiny reflection" and not "grainy transparency".
-/// Straight stripes had been tried ("not really what i meant by shine").
 struct PrismGloss: View {
-    /// The sheen at its edge, as white.
+    /// The light at its brightest, as white.
     var strength: Double
     /// The cover's colours; empty with none.
     var colors: [Color]
@@ -545,27 +544,32 @@ struct PrismGloss: View {
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
-            let turn = min(progress, 1.2) - 1, across = w * 1.5
+            let turn = min(progress, 1.2) - 1
             ZStack {
+                LinearGradient(colors: [.clear, .black.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 if let color = colors.first {
-                    EllipticalGradient(colors: [color, color.opacity(0.3), .clear], center: UnitPoint(x: 0.95 + turn, y: 1.15),
-                                       startRadiusFraction: 0, endRadiusFraction: 0.6)
+                    pool(color, 0.26, width: w * 0.9, height: h * 1.5)
+                        .position(x: w * (0.98 + turn), y: h * 1.08)
                 }
-                Circle()
-                    .fill(RadialGradient(
-                        stops: [.init(color: .clear, location: 0.62), .init(color: .white.opacity(0.35), location: 0.86), .init(color: .white, location: 1)],
-                        center: .center, startRadius: 0, endRadius: across / 2
-                    ))
-                    .frame(width: across, height: across)
-                    .blur(radius: 1)
-                    .position(x: w * (0.12 + turn), y: h * 0.86 - across / 2)
-                    .mask { LinearGradient(colors: [.white.opacity(0.2), .white, .white.opacity(0.5)], startPoint: .leading, endPoint: .trailing) }
+                pool(.white, strength, width: w * 1.25, height: h * 1.7)
+                    .rotationEffect(.degrees(-9))
+                    .position(x: w * (0.30 + turn), y: h * 0.06)
             }
             .frame(width: w, height: h)
             .clipped()
         }
-        .opacity(strength)
         .allowsHitTesting(false)
+    }
+
+    /// A pool of light with no rim to it: a bell curve, sampled closely
+    /// enough that no step shows.
+    private func pool(_ color: Color, _ peak: Double, width: CGFloat, height: CGFloat) -> some View {
+        let stops = (0...16).map { i -> Gradient.Stop in
+            let r = Double(i) / 16
+            return .init(color: color.opacity(peak * (exp(-3.2 * r * r) - exp(-3.2)) / (1 - exp(-3.2))), location: r)
+        }
+        return EllipticalGradient(stops: stops, center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
+            .frame(width: width, height: height)
     }
 }
 
