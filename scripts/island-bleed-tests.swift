@@ -128,5 +128,13 @@ do {
     check(B.falloff(0) == 1 && B.falloff(1) == 0 && B.falloff(0.5) > 0 && B.falloff(0.5) < 1, "lets go from solid to nothing")
 }
 
+print("each mode's own spread")
+do {
+    let near = scene(card, gap: 0, crown: IslandFloat.prismCrownRadius)
+    let prism = IslandBleed.stain(near, distance: 0)!, mu = IslandBleed.stain(near, distance: 0, look: .mu)!
+    check(prism.across == IslandPrism.spreadAcross && prism.down == IslandPrism.spreadDown, "at contact it's as wide as Prism's")
+    check(mu.across == IslandPrism.Look.mu.spreadAcross && mu.down == IslandPrism.Look.mu.spreadDown, "and as Mu's in Mu")
+}
+
 print("\n\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

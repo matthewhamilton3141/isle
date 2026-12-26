@@ -389,7 +389,8 @@ enum IslandPrism {
 
     /// The spread black at a point: `x` from the housing's centre line, `y`
     /// from the top of the screen.
-    static func spreadAlpha(x: CGFloat, y: CGFloat, housing: CGSize) -> Double {
+    static func spreadAlpha(x: CGFloat, y: CGFloat, housing: CGSize, look: Look = .prism) -> Double {
+        let spreadAcross = look.spreadAcross, spreadDown = look.spreadDown
         let half = housing.width / 2 + spreadSide
         let foot = housing.height + spreadFoot
         let r = max(min(notchCornerRadius, half, foot), 0)
@@ -406,6 +407,7 @@ enum IslandPrism {
             reach = 1 / (c * c + s * s).squareRoot()
         }
         if d <= 0 { return 1 }
+        if look.meltsNotch { return meltAlpha(distance: Double(d), reach: Double(reach)) }
         guard reach > 0, d < reach else { return 0 }
         let t = Double(d / reach)
         let lightness = 1 - pow(1 - t, spreadEase)
@@ -414,14 +416,22 @@ enum IslandPrism {
 
     /// The box the spread black occupies, anchored top-centre on the
     /// housing.
-    static func spreadExtent(housing: CGSize) -> CGSize {
-        CGSize(width: housing.width + 2 * (spreadSide + spreadAcross),
-               height: housing.height + spreadFoot + spreadDown)
+    static func spreadExtent(housing: CGSize, look: Look = .prism) -> CGSize {
+        CGSize(width: housing.width + 2 * (spreadSide + look.spreadAcross),
+               height: housing.height + spreadFoot + look.spreadDown)
+    }
+
+    /// The camera's edge where the glass is already dark round it
+    /// (`meltsNotch`): only soft enough not to look cut out.
+    static func meltAlpha(distance d: Double, reach: Double) -> Double {
+        guard reach > 0, d < reach else { return 0 }
+        let t = d / reach
+        return pow(1 - t, 2.4)
     }
 
     /// `spreadAlpha` over its extent at `scale`, as `notchMask` is.
-    static func spreadMask(housing: CGSize, scale: CGFloat) -> (width: Int, height: Int, alpha: [UInt8]) {
-        let extent = spreadExtent(housing: housing)
+    static func spreadMask(housing: CGSize, scale: CGFloat, look: Look = .prism) -> (width: Int, height: Int, alpha: [UInt8]) {
+        let extent = spreadExtent(housing: housing, look: look)
         let w = max(Int((extent.width * scale).rounded(.up)), 1)
         let h = max(Int((extent.height * scale).rounded(.up)), 1)
         var alpha = [UInt8](repeating: 0, count: w * h)
@@ -429,7 +439,11 @@ enum IslandPrism {
             let y = (CGFloat(row) + 0.5) / scale
             for col in 0..<w {
                 let x = (CGFloat(col) + 0.5) / scale - extent.width / 2
-                alpha[row * w + col] = UInt8((spreadAlpha(x: x, y: y, housing: housing) * 255).rounded())
+                let level = spreadAlpha(x: x, y: y, housing: housing, look: look) * 255
+                // A grain finer than a step, or a long fade shows its steps.
+                let hash = sin(Double(row) * 12.9898 + Double(col) * 78.233) * 43758.5453
+                let grain = look.meltsNotch && level > 0.5 && level < 254.5 ? hash - hash.rounded(.down) - 0.5 : 0
+                alpha[row * w + col] = UInt8(min(max((level + grain).rounded(), 0), 255))
             }
         }
         return (w, h, alpha)
@@ -725,11 +739,11 @@ enum IslandPrism {
     }
 
     /// The horizon as (location, alpha) stops, top to bottom.
-    static func horizonStops() -> [(location: Double, alpha: Double)] {
+    static func horizonStops(_ look: Look = .prism) -> [(location: Double, alpha: Double)] {
         let n = 8
         return (0...n).map {
             let t = Double($0) / Double(n)
-            return (t, edgeTint + (lipTint - edgeTint) * IslandGlass.ease(t))
+            return (t, look.edgeTint + (look.lipTint - look.edgeTint) * IslandGlass.ease(t))
         }
     }
 
@@ -1143,4 +1157,103 @@ enum IslandPrism {
     /// How long the ribbon takes to turn from one set of colours to the
     /// next, as a time constant in seconds.
     static let colorTurn: Double = 0.18
+}
+
+// MARK: - The two lenses
+
+extension IslandPrism {
+    /// What differs between the modes drawn as a lens. Prism's are the
+    /// constants above, each explained there.
+    struct Look: Equatable {
+        var lip: CGFloat
+        var sideLip: CGFloat
+        var rim: CGFloat
+        var rimFeather: CGFloat
+        var bottomCornerRadius: CGFloat
+        var horizonFeather: CGFloat
+        var edgeTint: Double
+        var lipTint: Double
+        var cap: Double
+        var capStrength: Double
+        var scrim: Double
+        var spreadAcross: CGFloat
+        var spreadDown: CGFloat
+        /// How strong the light along the edge is (`PrismEdgeLight`); 0 for
+        /// none.
+        var edgeLight: Double
+        /// The light reflected in the pane at its brightest, as white
+        /// (`PrismGloss`); 0 for none.
+        var gloss: Double = 0
+        /// The glass itself goes dark toward the top (`PrismGloss`), so the
+        /// camera needs only a soft edge (`meltAlpha`), not Prism's fade. A
+        /// fade the camera's own shape read as a smudge round it however it
+        /// was tuned ("looks cheap and low quality"); this has no shape.
+        var meltsNotch = false
+
+        static let prism = Look(
+            lip: IslandPrism.lip, sideLip: IslandPrism.sideLip, rim: IslandPrism.rim, rimFeather: IslandPrism.rimFeather,
+            bottomCornerRadius: IslandPrism.bottomCornerRadius, horizonFeather: IslandPrism.horizonFeather,
+            edgeTint: IslandPrism.edgeTint, lipTint: IslandPrism.lipTint,
+            cap: IslandPrism.cap, capStrength: IslandPrism.capStrength, scrim: IslandPrism.scrim,
+            spreadAcross: IslandPrism.spreadAcross, spreadDown: IslandPrism.spreadDown, edgeLight: 0)
+
+        /// Mu: half Prism's border, a lighter shade at its walls, white text
+        /// at 4.5 to 1 over a white window, reflection and all, and no black
+        /// spread from the camera ("it takes too much space and starts like
+        /// getting close to other elements"): the glass goes dark toward the
+        /// top instead (`meltsNotch`).
+        /// Then the shine, after two pictures Matthew sent (2026-12-26): a
+        /// crystal ("make it like less intense") for the double rim, and
+        /// iridescent folded glass ("not a ribbon specifically, but like that
+        /// effect") for the colour on it. The pane itself stays clear: with
+        /// the colour and its folds inside too, "the inside looks really
+        /// weird", but the rim "looks so clean". About as clear as
+        /// Prism, with a soft reflection over it: a deeper cap hid what is
+        /// behind altogether ("a little more clear like prism").
+        /// No bar, no frost behind the content and no colour in the corners
+        /// alone: Matthew has turned each of those down.
+        static let mu = Look(
+            lip: 6, sideLip: 6, rim: 10, rimFeather: 5,
+            bottomCornerRadius: 27, horizonFeather: 12,
+            edgeTint: 0.07, lipTint: 0.03,
+            cap: 0.30, capStrength: 0.82, scrim: 0.08,
+            spreadAcross: 8, spreadDown: 3, edgeLight: 1, gloss: 0.15, meltsNotch: true)
+
+        /// What pure white behind the content comes out as, 0 to 1, where
+        /// the reflection is brightest.
+        var lightest: Double {
+            let glass = (capStrength * cap + (1 - capStrength)) * (1 - edgeTint)
+            return (glass + (1 - glass) * gloss) * (1 - scrim)
+        }
+    }
+
+    /// A colour of the flow, 0 to 1 each.
+    struct FlowColor: Equatable {
+        var r: Double, g: Double, b: Double
+
+        func mixed(with other: FlowColor, by k: Double) -> FlowColor {
+            FlowColor(r: r + (other.r - r) * k, g: g + (other.g - g) * k, b: b + (other.b - b) * k)
+        }
+    }
+
+    /// The rim's colours when there is no cover to take them from, evenly
+    /// spaced and meeting at the ends. Bright and pale: nothing is read on
+    /// the rim. Tune here.
+    static let flowColors = [
+        FlowColor(r: 0.36, g: 0.84, b: 0.76), FlowColor(r: 0.76, g: 0.95, b: 0.94), FlowColor(r: 0.44, g: 0.68, b: 1.00),
+        FlowColor(r: 0.20, g: 0.36, b: 0.92), FlowColor(r: 0.40, g: 0.62, b: 0.98), FlowColor(r: 0.72, g: 0.93, b: 0.94),
+        FlowColor(r: 0.06, g: 0.50, b: 0.48),
+    ]
+
+    /// The flow at a point, `x` (0 to 2) and `y` (0 to 1) in heights of its
+    /// picture. Each axis is bent by the other, so the colours run in long
+    /// curves and never in stripes.
+    static func flowColor(x: Double, y: Double) -> FlowColor {
+        let a = x + 0.22 * sin(2.3 * y + 0.8 * x + 0.6)
+        let b = y + 0.20 * sin(2.1 * a + 0.4) + 0.07 * sin(4.3 * a + 2.2 * y + 1)
+        let phase = 0.10 + 0.42 * a + 0.40 * b + 0.10 * sin(2.6 * a - 2 * b)
+        let n = flowColors.count
+        let along = (phase - phase.rounded(.down)) * Double(n), i = min(Int(along), n - 1), k = along - Double(i)
+        return flowColors[i].mixed(with: flowColors[(i + 1) % n], by: k * k * (3 - 2 * k))
+    }
 }

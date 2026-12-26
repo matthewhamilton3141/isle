@@ -28,11 +28,19 @@ enum PanelBackground: String, CaseIterable, Identifiable {
     /// the music (IslandPrism.swift). The one mode whose open panel has a
     /// shape of its own: a lip taller, and rounder at the bottom.
     case prism
+    /// Prism pared down, an experiment beside it: the same lens with a
+    /// border half as wide, clearer glass, less black round the camera, and
+    /// a reflection in it and the cover's colours along its rim
+    /// (`IslandPrism.Look.mu`). Nothing of Prism's changes with it.
+    case mu
 
     var id: String { rawValue }
 
     /// Whether the panel is drawn on glass at all.
     var isGlass: Bool { self != .black }
+
+    /// Whether that glass is a lens: Prism, and Mu.
+    var isLens: Bool { self == .prism || self == .mu }
 
     /// Whether the "Glow from the notch" setting means anything here: only
     /// Glass has a camera cutout biting into frosted glass for a glow to
@@ -44,6 +52,7 @@ enum PanelBackground: String, CaseIterable, Identifiable {
         case .black: return "Black"
         case .glass: return "Glass"
         case .prism: return "Prism"
+        case .mu: return "Mu"
         }
     }
 
@@ -55,6 +64,8 @@ enum PanelBackground: String, CaseIterable, Identifiable {
             return "Frosted glass when open, darkened over bright windows so text stays readable."
         case .prism:
             return "A clear lens that bends what’s behind it, with the music split into a spectrum along its lip."
+        case .mu:
+            return "Prism, pared down: a thinner, polished pane, its rim in the cover’s colours."
         }
     }
 

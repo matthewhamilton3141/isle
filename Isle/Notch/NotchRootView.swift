@@ -89,7 +89,7 @@ struct NotchRootView: View {
     /// mode. Closed, the pill keeps its flares in every mode.
     private var openFlare: CGFloat {
         if floating { return 0 }
-        return panelBackground == .prism ? IslandPrism.notchFlare : IslandMotion.openCorners.top
+        return panelBackground.isLens ? IslandPrism.notchFlare : IslandMotion.openCorners.top
     }
 
     /// The camera housing the notch glow grows from: with the glow on, in a
@@ -142,14 +142,14 @@ struct NotchRootView: View {
     /// Prism's wider panel: room each side for its walls' border of clear
     /// glass (`IslandPrism.sideLip`). The content keeps its width.
     private var sideLip: CGFloat {
-        panelBackground == .prism ? IslandPrism.sideLip : 0
+        panelBackground.isLens ? panelBackground.look.sideLip : 0
     }
 
     /// Prism's lip: clear glass below the content, which only that mode's
     /// open panel has. The content's room is the same in every mode; the
     /// panel is this much taller around it.
     private var lip: CGFloat {
-        panelBackground == .prism ? IslandPrism.lip : 0
+        panelBackground.isLens ? panelBackground.look.lip : 0
     }
 
     /// What Prism's ribbon follows and in which colours. For the tree that
@@ -289,7 +289,7 @@ struct NotchRootView: View {
     /// (`NotchViewModel.prismPalette`), open and closed alike, so the bars
     /// on the pill are the colour of the bars in the panel.
     private var palette: ArtworkPalette {
-        panelBackground == .prism ? viewModel.prismPalette : viewModel.palette
+        panelBackground.isLens ? viewModel.prismPalette : viewModel.palette
     }
 
     /// Height of the physical camera housing. Content in the expanded panel
@@ -395,12 +395,12 @@ struct NotchRootView: View {
     private var outline: NotchShape {
         var corners = state.isExpanded ? IslandMotion.openCorners : IslandMotion.collapsedCorners
         if state.isExpanded { corners.top = openFlare }
-        if state.isExpanded, panelBackground == .prism { corners.bottom = IslandPrism.bottomCornerRadius }
+        if state.isExpanded, panelBackground.isLens { corners.bottom = panelBackground.look.bottomCornerRadius }
         // Off the notch: no flares, and the top corners as round as the
         // bottom ones — a card open, a capsule closed.
         var crown: CGFloat = 0
         if floating {
-            let free = IslandFloat.corners(open: state.isExpanded, prism: panelBackground == .prism, closedHeight: size.height)
+            let free = IslandFloat.corners(open: state.isExpanded, prism: panelBackground.isLens, closedHeight: size.height, look: panelBackground.look)
             corners = (free.top, free.bottom)
             crown = free.crown
         }
@@ -551,6 +551,8 @@ struct NotchRootView: View {
                 notch: physicalNotch,
                 ribbon: ribbon,
                 floating: floating,
+                edgeColors: panelBackground.look.edgeLight > 0 && viewModel.hasCoverColours
+                    ? [palette.primary, palette.accent, palette.secondary] : [],
                 bleed: island.bleed
             )
         }

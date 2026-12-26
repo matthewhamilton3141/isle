@@ -105,7 +105,7 @@ final class IslandPresentation: ObservableObject {
 
     /// The shared content. Unowned because the view model outlives every
     /// island: islands come and go with displays, it does not.
-    private unowned let content: NotchViewModel
+    unowned let content: NotchViewModel
 
     /// Which faces this island shows: all of them, or one torn off
     /// (`IslandScope`). Its own for life: a face put back takes its island

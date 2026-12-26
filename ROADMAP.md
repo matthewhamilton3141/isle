@@ -3008,6 +3008,25 @@ still being typed in, and macOS waited on its text input session. It now lets
 go of the keys first. The freeze needs real keyboard focus, so the test
 (`scripts/test-reply-toggle.sh`) checks the order, not the freeze.
 
+## Mu · experiment (`feature/mu`)
+
+A fourth background beside Prism: half its border, clearer glass, and the
+glass itself darkening toward the top, so the camera sits in it with no halo
+of its own. A fade in the camera's shape looked like a smudge at every size. What differs is one struct, `IslandPrism.Look`;
+Prism keeps its own numbers, and a test holds it to them.
+
+The shine follows two pictures Matthew sent: a crystal ("make it like less
+intense") for the double rim, and iridescent folded glass ("not a ribbon
+specifically, but like that effect") for the colour. The colour is on the
+rim alone, and it is the cover's; with no cover, blue and teal. It ran through
+the pane as well for a build, folds and all, and Matthew found the inside
+"really weird". Nor did he want bare glass ("not just grainy transparency, I
+want shiny reflection"): the cap is deep enough that what is behind doesn't
+show as grain, and soft light lies over it from the bottom (`PrismGloss`),
+sliding into place with the open and then still. It has no edge: a sheen that
+stopped at a curve was "the right idea, but I don't like the whole line
+thing".
+
 ## Parked — pending research
 
 ### Scheduled Prompts

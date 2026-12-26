@@ -35,10 +35,11 @@ do {
     for b in PanelBackground.allCases {
         check(PanelBackground.stored(b.rawValue) == b, "\(b.rawValue) round-trips")
     }
-    check(PanelBackground.allCases == [.black, .glass, .prism], "picker order: Black, Glass, Prism")
+    check(PanelBackground.allCases == [.black, .glass, .prism, .mu], "picker order: Black, Glass, Prism, Mu")
     check(!PanelBackground.black.isGlass, "Black isn't glass")
-    check(PanelBackground.allCases.filter(\.isGlass) == [.glass, .prism], "the other two are glass")
-    check(Set(PanelBackground.allCases.map(\.title)).count == 3, "titles distinct")
+    check(PanelBackground.allCases.filter(\.isGlass) == [.glass, .prism, .mu], "the others are glass")
+    check(PanelBackground.allCases.filter(\.isLens) == [.prism, .mu], "Prism and Mu are lenses")
+    check(Set(PanelBackground.allCases.map(\.title)).count == 4, "titles distinct")
     check(PanelBackground.stored("prism") == .prism, "Prism is stored as \"prism\"")
     check(PanelBackground.allCases.filter(\.growsNotchGlow) == [.glass], "the notch glow is Glass's alone")
     check(PanelBackground.stored("glassNotchFade") == .black && PanelBackground.stored("glassNotchGlow") == .black, "unshipped interim values read as Black")
@@ -49,6 +50,32 @@ do {
     check(PanelBackground(rawValue: "smoked") == nil && PanelBackground(rawValue: "fade") == nil, "neither is a background any more")
     check(PanelBackground.stored("Smoked") == .black && PanelBackground.stored("FADE") == .black, "only the exact stored values are carried over")
     check(!PanelBackground.allCases.map(\.rawValue).contains { ["smoked", "fade"].contains($0) }, "and neither is offered in the picker")
+}
+
+print("the two lenses")
+do {
+    let p = IslandPrism.Look.prism, m = IslandPrism.Look.mu
+    check(p.lip == IslandPrism.lip && p.sideLip == IslandPrism.sideLip && p.rim == IslandPrism.rim && p.rimFeather == IslandPrism.rimFeather
+          && p.bottomCornerRadius == IslandPrism.bottomCornerRadius && p.horizonFeather == IslandPrism.horizonFeather
+          && p.edgeTint == IslandPrism.edgeTint && p.lipTint == IslandPrism.lipTint && p.cap == IslandPrism.cap
+          && p.capStrength == IslandPrism.capStrength && p.scrim == IslandPrism.scrim
+          && p.spreadAcross == IslandPrism.spreadAcross && p.spreadDown == IslandPrism.spreadDown && p.edgeLight == 0,
+          "Prism's look is Prism's own numbers, with no edge light")
+    check(PanelBackground.prism.look == p && PanelBackground.mu.look == m && PanelBackground.stored("mu") == .mu, "each mode has its own")
+    check(m.sideLip < p.sideLip && m.lip < p.lip && m.rim < p.rim, "Mu's border is thinner")
+    check(m.edgeTint < p.edgeTint && m.lipTint < p.lipTint, "its walls and lip clearer")
+    check(m.spreadAcross < p.spreadAcross && m.spreadDown < p.spreadDown, "its black round the camera tighter")
+    // White text on what a white window comes out as behind the content.
+    for (name, look) in [("Prism", p), ("Mu", m)] {
+        let c = look.lightest, l = c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        check(1.05 / (l + 0.05) >= 4.5, "\(name): white text over a white window reads at 4.5 to 1", "\(1.05 / (l + 0.05))")
+    }
+    // 12: `ClaudePanelLayout.wingClearance`, which is SwiftUI's.
+    check(IslandPrism.spreadSide + m.spreadAcross < 12 && IslandPrism.spreadFoot + m.spreadDown <= 4, "Mu's black ends before the wings and the content start")
+    check(p.edgeLight == 0 && m.edgeLight > 0 && p.gloss == 0 && m.gloss > 0, "the shine is Mu's alone")
+    check(IslandPrism.horizonStops(m).first!.alpha == m.edgeTint && IslandPrism.horizonStops(m).last!.alpha == m.lipTint, "Mu's horizon runs from its walls' shade to its lip's")
+    let housing = CGSize(width: 185, height: 32), e = IslandPrism.spreadExtent(housing: housing, look: m)
+    check(IslandPrism.spreadAlpha(x: 0, y: 16, housing: housing, look: m) == 1 && IslandPrism.spreadAlpha(x: e.width / 2, y: 8, housing: housing, look: m) == 0, "black over the camera, gone at its own reach")
 }
 
 print("tints")

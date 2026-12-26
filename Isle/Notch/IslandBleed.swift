@@ -44,13 +44,6 @@ enum IslandBleed {
     /// that. Tune here.
     static let reach: CGFloat = 110
 
-    /// How far the haze spreads on the island at contact: along its top edge
-    /// from under the camera, and down into it. The docked spread's own
-    /// (`IslandPrism.spreadAcross`, `spreadDown`), so the haze ends as the
-    /// docked look begins. Scaled down with distance. Tune there.
-    static var stainAcross: CGFloat { IslandPrism.spreadAcross }
-    static var stainDown: CGFloat { IslandPrism.spreadDown }
-
     /// How the haze darkens on the way in: its strength is the closeness to
     /// this power, so it stays faint for most of the approach and is only
     /// fully black at contact. Full black early read as a dark band across
@@ -138,7 +131,10 @@ enum IslandBleed {
     /// (`foot` is 0): the top edge is darkest right under the camera and
     /// fades from there. It starts as a small soft patch and widens to the
     /// housing's width, its fade lengthening to the docked spread's.
-    static func stain(_ scene: Scene, distance d: CGFloat) -> Stain? {
+    ///
+    /// At contact it spreads as far as the docked spread of the mode it's in
+    /// (`look`), so the haze ends as the docked look begins.
+    static func stain(_ scene: Scene, distance d: CGFloat, look: IslandPrism.Look = .prism) -> Stain? {
         let c = closeness(distance: d)
         guard c > 0 else { return nil }
         let k = smooth(c)
@@ -150,8 +146,8 @@ enum IslandBleed {
             centre: -scene.island.midX,
             halfWidth: housingHalf * k,
             foot: foot,
-            across: stainAcross * k,
-            down: stainDown * k,
+            across: look.spreadAcross * k,
+            down: look.spreadDown * k,
             opacity: Double(pow(c, stainDarkening))
         )
     }

@@ -43,16 +43,18 @@ import SwiftUI
 /// that whole while; on a capsule what shows is one or other of two tints
 /// a hundredth apart.
 struct PrismShade: View {
+    var look = IslandPrism.Look.prism
+
     var body: some View {
         Color.clear.overlay(alignment: .top) {
             VStack(spacing: 0) {
                 Rectangle()
-                    .fill(.black.opacity(IslandPrism.edgeTint))
-                LinearGradient(stops: PrismStops.horizon, startPoint: .top, endPoint: .bottom)
-                    .frame(height: IslandPrism.horizonFeather)
+                    .fill(.black.opacity(look.edgeTint))
+                LinearGradient(stops: PrismStops.horizon(look), startPoint: .top, endPoint: .bottom)
+                    .frame(height: look.horizonFeather)
                 Rectangle()
-                    .fill(.black.opacity(IslandPrism.lipTint))
-                    .frame(height: IslandPrism.lip - IslandPrism.horizonFeather / 2)
+                    .fill(.black.opacity(look.lipTint))
+                    .frame(height: max(look.lip - look.horizonFeather / 2, 0))
             }
         }
     }
@@ -89,11 +91,12 @@ struct PrismNotchShade: View {
     var lift: Double = 0
     /// Spread out (`IslandPrism.BandStyle.spread`) rather than close in.
     var spread = false
+    var look = IslandPrism.Look.prism
 
     var body: some View {
         Color.clear.overlay(alignment: .top) {
-            if let housing, lift < 1, let image = PrismNotchImage.image(housing: housing, spread: spread) {
-                let extent = spread ? IslandPrism.spreadExtent(housing: housing) : IslandPrism.notchExtent(housing: housing)
+            if let housing, lift < 1, let image = PrismNotchImage.image(housing: housing, spread: spread, look: look) {
+                let extent = spread ? IslandPrism.spreadExtent(housing: housing, look: look) : IslandPrism.notchExtent(housing: housing)
                 Image(decorative: image, scale: PrismNotchImage.scale)
                     .resizable()
                     .frame(width: extent.width, height: extent.height)
@@ -113,13 +116,13 @@ private enum PrismNotchImage {
     static let scale: CGFloat = 2
     private static var cache: [String: CGImage] = [:]
 
-    static func image(housing: CGSize, spread: Bool) -> CGImage? {
+    static func image(housing: CGSize, spread: Bool, look: IslandPrism.Look) -> CGImage? {
         let key = spread
-            ? "\(housing.width)x\(housing.height) spread \(IslandPrism.spreadAcross) \(IslandPrism.spreadDown) \(IslandPrism.spreadEase)"
+            ? "\(housing.width)x\(housing.height) spread \(look.spreadAcross) \(look.spreadDown) \(IslandPrism.spreadEase)"
             : "\(housing.width)x\(housing.height)"
         if let cached = cache[key] { return cached }
         let mask = spread
-            ? IslandPrism.spreadMask(housing: housing, scale: scale)
+            ? IslandPrism.spreadMask(housing: housing, scale: scale, look: look)
             : IslandPrism.notchMask(housing: housing, scale: scale)
         guard let image = IslandBlackImage.image(width: mask.width, height: mask.height, alpha: mask.alpha) else { return nil }
         cache[key] = image
@@ -224,9 +227,11 @@ private enum PrismBandImages {
 /// brighter than the cap, channel by channel, and leaves the rest as the
 /// lens shows it.
 struct PrismCap: View {
+    var look = IslandPrism.Look.prism
+
     var body: some View {
-        Color(white: IslandPrism.cap)
-            .opacity(IslandPrism.capStrength)
+        Color(white: look.cap)
+            .opacity(look.capStrength)
             .blendMode(.darken)
             .allowsHitTesting(false)
     }
@@ -234,8 +239,16 @@ struct PrismCap: View {
 
 /// The shade's gradient, sampled from its curve once.
 private enum PrismStops {
-    static let horizon: [Gradient.Stop] = IslandPrism.horizonStops().map {
-        Gradient.Stop(color: .black.opacity($0.alpha), location: $0.location)
+    private static let prism = stops(.prism), mu = stops(.mu)
+
+    static func horizon(_ look: IslandPrism.Look) -> [Gradient.Stop] {
+        look == .prism ? prism : look == .mu ? mu : stops(look)
+    }
+
+    private static func stops(_ look: IslandPrism.Look) -> [Gradient.Stop] {
+        IslandPrism.horizonStops(look).map {
+            Gradient.Stop(color: .black.opacity($0.alpha), location: $0.location)
+        }
     }
 }
 
@@ -269,6 +282,7 @@ struct PrismRibbonStrip: View {
 /// Prism's lens, over its shade and under the content.
 struct PrismLens: View {
     var shape: NotchShape
+    var look = IslandPrism.Look.prism
     var pane: PrismPaneInsets = .docked
 
     var body: some View {
@@ -284,7 +298,7 @@ struct PrismLens: View {
     /// Soft-edged black behind the content, over the frost and to the same
     /// outline (`PrismPane`).
     private var scrim: some View {
-        Color.black.opacity(IslandPrism.scrim).mask { PrismPane(shape: shape, insets: pane) }
+        Color.black.opacity(look.scrim).mask { PrismPane(shape: shape, insets: pane) }
     }
 
     /// Before Liquid Glass there's no lens and no edge to it: a thin white
@@ -296,7 +310,7 @@ struct PrismLens: View {
                 VStack(spacing: 0) {
                     Color.clear
                     LinearGradient(colors: [.clear, .white], startPoint: .top, endPoint: .bottom)
-                        .frame(height: IslandPrism.lip + 20)
+                        .frame(height: look.lip + 20)
                 }
             }
             .blendMode(.plusLighter)
@@ -377,14 +391,18 @@ struct PrismPaneInsets: Equatable {
 
     /// On the notch: square at the top and run up past the panel's top
     /// edge, so there is no edge of it across the band.
-    static let docked = PrismPaneInsets(
-        top: -3 * IslandPrism.rimFeather,
-        side: IslandPrism.rim,
-        bottom: IslandPrism.lip,
-        topRadius: 0,
-        bottomRadius: IslandFloat.prismPaneRadius,
-        feather: IslandPrism.rimFeather
-    )
+    static let docked = docked(.prism)
+
+    static func docked(_ look: IslandPrism.Look) -> PrismPaneInsets {
+        PrismPaneInsets(
+            top: -3 * look.rimFeather,
+            side: look.rim,
+            bottom: look.lip,
+            topRadius: 0,
+            bottomRadius: IslandFloat.prismPaneRadius,
+            feather: look.rimFeather
+        )
+    }
 
     init(top: CGFloat, side: CGFloat, bottom: CGFloat, topRadius: CGFloat, bottomRadius: CGFloat, feather: CGFloat) {
         self.top = top
@@ -411,5 +429,205 @@ struct PrismPaneInsets: Equatable {
             topRadius: mix(topRadius, other.topRadius), bottomRadius: mix(bottomRadius, other.bottomRadius),
             feather: mix(feather, other.feather)
         )
+    }
+}
+
+// MARK: - Mu's shine
+
+/// The crystal's edge: a thin bright line just inside the outline and a
+/// fainter one deeper in, the two faces of a thick piece of glass, with the
+/// light gathered in two places along the way. The rim is in the cover's own
+/// colours (`colors`), with a soft glow of them in the glass behind it
+/// ("the rim should match the album colours more"); with no cover it is the
+/// blue and teal of the flow (`PrismFlow`), whatever the accent is, since an
+/// accent as muted as slate made it a grey line (Matthew, 2026-12-25).
+///
+/// The bright places slide along as the panel opens, as a reflection does
+/// when glass turns: they follow the open itself (`progress`), so nothing
+/// runs once it's open.
+///
+/// On the notch it fades out toward the top, where the panel hangs from the
+/// screen and has no edge.
+struct PrismEdgeLight: View {
+    var shape: NotchShape
+    var colors: [Color]
+    var opacity: Double
+    /// How far off the notch the island is, 0 to 1.
+    var lift: Double
+    /// How far open it is; past 1 on the spring's overshoot.
+    var progress: Double = 1
+
+    var body: some View {
+        ZStack {
+            if !colors.isEmpty {
+                shape.stroke(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing), lineWidth: 12)
+                    .blur(radius: 4)
+                    .opacity(0.36)
+            }
+            Group {
+                if colors.isEmpty {
+                    PrismFlow(progress: progress).opacity(0.6)
+                } else {
+                    LinearGradient(stops: cover, startPoint: .leading, endPoint: .trailing).opacity(0.62)
+                }
+            }
+            .mask { shape.stroke(.white, lineWidth: 8).blur(radius: 1.6) }
+            // Its middle, where the light is still white.
+            shape.stroke(.white, lineWidth: 4)
+                .blur(radius: 1)
+                .mask { glints(rest: 0, narrow: 0.42) }
+                .opacity(0.85)
+            // The far face.
+            shape.stroke(.white, lineWidth: 11)
+                .overlay { shape.stroke(.white, lineWidth: 9.4).blendMode(.destinationOut) }
+                .compositingGroup()
+                .mask { glints(rest: 0.12) }
+                .opacity(0.42)
+            // The near one.
+            shape.stroke(.white, lineWidth: 2)
+                .mask { glints(rest: 0.22) }
+                .opacity(0.9)
+        }
+        .clipShape(shape)
+        .mask {
+            VStack(spacing: 0) {
+                // Nothing at all of the rim's top edge: a trace of it was a
+                // hairline across the panel.
+                LinearGradient(stops: [.init(color: .white.opacity(lift), location: 0), .init(color: .white.opacity(lift), location: 0.25), .init(color: .white, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 76)
+                Color.white
+            }
+        }
+        .opacity(opacity)
+        .allowsHitTesting(false)
+    }
+
+    /// The two bright places, as fractions of the width, and how wide each is.
+    private var places: [(at: Double, width: Double, strength: Double)] {
+        let turn = (min(progress, 1.2) - 1) * 0.9
+        return [(0.24 + turn, 0.13, 1), (0.84 + turn, 0.09, 0.8)]
+    }
+
+    /// The cover's colours along the rim and back. Only its own: no hue a
+    /// cover doesn't have.
+    private var cover: [Gradient.Stop] {
+        let run = colors + colors.dropLast().reversed()
+        let turn = (min(progress, 1.2) - 1) * 0.5
+        return run.enumerated().map { i, color in
+            .init(color: color, location: Double(i) / Double(max(run.count - 1, 1)) + turn)
+        }
+    }
+
+    /// Where the light falls, left to right: `rest` between the two.
+    private func glints(rest: Double, narrow: Double = 1) -> some View {
+        let stops = (0...48).map { i -> Gradient.Stop in
+            let x = Double(i) / 48
+            let lit = places.reduce(0) { $0 + $1.strength * exp(-pow((x - $1.at) / ($1.width * narrow), 2)) }
+            return .init(color: .white.opacity(rest + (1 - rest) * min(lit, 1)), location: x)
+        }
+        return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
+    }
+}
+
+/// The reflection in Mu's pane: soft light coming up from the bottom of
+/// polished glass, in the cover's colour where there is one, and the glass
+/// deeper toward the top. The top is where the camera is, and light beside
+/// it made its black stand out ("the bright should come from like the
+/// bottom, it contrasts heavily with the camera border"). No edge anywhere:
+/// Matthew turned down straight stripes, and then a sheen that stopped at a
+/// curve ("i dont like the whole line thing"). Drawn over the cap and under
+/// the camera's black and everything the panel shows. It slides into place
+/// as the panel opens (`progress`), then rests.
+struct PrismGloss: View {
+    /// The light at its brightest, as white.
+    var strength: Double
+    /// The cover's colours; empty with none.
+    var colors: [Color]
+    var progress: Double = 1
+
+    var body: some View {
+        GeometryReader { proxy in
+            let w = proxy.size.width, h = proxy.size.height
+            let turn = min(progress, 1.2) - 1
+            ZStack {
+                LinearGradient(stops: Self.dusk, startPoint: .top, endPoint: .bottom)
+                if let near = colors.first, let far = colors.last {
+                    pool(far, strength * 0.9, width: w * 1.1, height: h * 1.5)
+                        .position(x: w * (0.14 + turn), y: h * 1.1)
+                    pool(near, strength * 0.9, width: w * 1.1, height: h * 1.5)
+                        .position(x: w * (0.86 + turn), y: h * 1.1)
+                }
+                pool(.white, colors.isEmpty ? strength : strength * 0.4, width: w * 1.4, height: h * 1.5)
+                    .position(x: w * (0.5 + turn), y: h * 1.08)
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// Night at the top, clear by three quarters down, eased at both ends so
+    /// there is nowhere it can be seen to stop.
+    private static let dusk: [Gradient.Stop] = (0...20).map { i in
+        let t = Double(i) / 20, u = min(t / 0.78, 1)
+        return .init(color: .black.opacity(0.62 * (1 - u * u * (3 - 2 * u))), location: t)
+    }
+
+    /// A pool of light with no rim to it: a bell curve, sampled closely
+    /// enough that no step shows.
+    private func pool(_ color: Color, _ peak: Double, width: CGFloat, height: CGFloat) -> some View {
+        let stops = (0...16).map { i -> Gradient.Stop in
+            let r = Double(i) / 16
+            return .init(color: color.opacity(peak * (exp(-3.2 * r * r) - exp(-3.2)) / (1 - exp(-3.2))), location: r)
+        }
+        return EllipticalGradient(stops: stops, center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
+            .frame(width: width, height: height)
+    }
+}
+
+/// The colour on the rim with no cover, cut from a picture of colour flowing
+/// through glass: long soft curves from blue through teal and mint.
+///
+/// A still picture, made once. It drifts into place as the panel opens
+/// (`progress`), as a reflection does when glass turns, and then rests.
+struct PrismFlow: View {
+    var progress: Double = 1
+
+    /// How much wider than the pane the picture is, for the drift.
+    private static let spare: CGFloat = 1.3
+
+    var body: some View {
+        if let image = Self.picture {
+            GeometryReader { proxy in
+                let w = proxy.size.width * Self.spare
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: w, height: max(w / 2, proxy.size.height))
+                    .position(x: proxy.size.width / 2 + (min(max(progress, 0), 1.2) - 1) * (w - proxy.size.width) / 2,
+                              y: proxy.size.height / 2)
+            }
+            .clipped()
+            .allowsHitTesting(false)
+        }
+    }
+
+    private static let picture = make()
+
+    private static func make() -> CGImage? {
+        let width = 400, height = 200
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for row in 0..<height {
+            for column in 0..<width {
+                let c = IslandPrism.flowColor(x: Double(column) / Double(height), y: Double(row) / Double(height))
+                let at = (row * width + column) * 4
+                pixels[at] = UInt8(c.r * 255); pixels[at + 1] = UInt8(c.g * 255); pixels[at + 2] = UInt8(c.b * 255)
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }
