@@ -1254,14 +1254,15 @@ final class NotchWindowController {
 
     /// Makes a panel key exactly while `composing` is set, and never longer.
     private func observeComposing() {
-        // The field lets go of the keys first, while it's still there. This
-        // is told before `composing` changes, so before SwiftUI takes the
-        // field away. Taken away with the keys still in it, the field's text
-        // input session was closed with nothing behind it: the input method
-        // asked it a question, nobody answered, and the main thread waited
-        // three seconds for that, the island frozen (Matthew, 2026-12-25:
-        // "clicking one and off the reply button ... freezes isle"; four of
-        // six times in the system log).
+        // The keys go back first, while the field is still there and still
+        // being typed in. This is told before `composing` changes, so before
+        // SwiftUI takes the field away. A panel that stops being key with no
+        // field in use has macOS start a text input session of its own and
+        // wait for the input method; now and then no answer comes, and the
+        // main thread waits three seconds, the island frozen (2026-12-26,
+        // caught in a stack: `_TSMCheckActivateFallbackInputContext` under
+        // `orderOut`; two of seven times). Letting go of the field first, as
+        // 2.0.0 did, is what leaves it with no field.
         viewModel.$composing
             .filter { $0 == nil }
             .sink { [weak self] _ in self?.releaseField() }
@@ -1273,7 +1274,10 @@ final class NotchWindowController {
             // has, so the view's own focus change lands on a key window.
             .receive(on: DispatchQueue.main)
             .sink { [weak self] composing in
-                if composing { self?.takeKeys() } else { self?.giveKeysBack() }
+                guard let self else { return }
+                if !composing { giveKeysBack() }
+                // Let go of again before this ran: there's no field to type in.
+                else if viewModel.composing != nil { takeKeys() }
             }
             .store(in: &cancellables)
     }
@@ -1305,44 +1309,48 @@ final class NotchWindowController {
         }
     }
 
-    /// Ends typing in the field on the key island, if it's in one.
+    /// Hands the keyboard back, then ends typing in the field: in that order,
+    /// see `observeComposing`.
     private func releaseField() {
-        guard let window = keyIsland?.window, window.firstResponder is NSText else { return }
-        window.makeFirstResponder(nil)
+        guard let island = keyIsland else { return }
+        handKeysBack(from: island)
+        if island.window.firstResponder is NSText { island.window.makeFirstResponder(nil) }
     }
 
-    /// Hands the keyboard back to the app that had it. The panel stops being
-    /// able to take key first, so nothing can make it key again in between.
-    private func giveKeysBack() {
-        guard let island = keyIsland else { return }
-        keyIsland = nil
+    /// The panel stops being key, and the app that had the keyboard has it
+    /// again. The panel stops being able to take key first, so nothing can
+    /// make it key again in between.
+    private func handKeysBack(from island: Island) {
+        // Before the panel stops being key: that is this, not a click away.
         if let resignKeyObserver {
             NotificationCenter.default.removeObserver(resignKeyObserver)
         }
         resignKeyObserver = nil
         island.window.allowsKey = false
-        let returnTo = focusReturnApp
+        guard island.window.isKeyWindow else { return }
+        // Off screen and straight back: a window that isn't on screen can't
+        // be key, and one ordered back without `makeKey` doesn't become key.
+        island.window.orderOut(nil)
+        island.window.orderFrontRegardless()
+        // The app is already active — Isle never took that from it — so
+        // activating it only asks it to take its key window back.
+        if let focusReturnApp, !focusReturnApp.isTerminated, !isUnseen {
+            focusReturnApp.activate()
+        }
+    }
+
+    /// Typing is over: the keys go back, if they haven't, and the panel may
+    /// close again.
+    private func giveKeysBack() {
+        guard let island = keyIsland else { return }
+        handKeysBack(from: island)
+        keyIsland = nil
         focusReturnApp = nil
         // The pointer may have left while the keys held the panel open.
         if let zones = hoverZones(for: island), !zones.stayOpen.contains(pointerLocation()) {
             island.presentation.setHovering(false)
         }
-        guard island.window.isKeyWindow else { return }
-
-        island.window.makeFirstResponder(nil)
-        // The app is already active — Isle never took that from it — so
-        // activating it only asks it to take its key window back.
-        if let returnTo, !returnTo.isTerminated, !isUnseen {
-            returnTo.activate()
-        }
-        // If the window server still routes keys here, take the panel off
-        // screen and straight back: a window that isn't on screen can't be
-        // key, and one ordered back without `makeKey` doesn't become key.
-        DispatchQueue.main.async {
-            guard island.window.isKeyWindow else { return }
-            island.window.orderOut(nil)
-            island.window.orderFrontRegardless()
-        }
+        if island.window.firstResponder is NSText { island.window.makeFirstResponder(nil) }
     }
 
     // MARK: - Screen and settings changes
