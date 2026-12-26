@@ -200,7 +200,11 @@ func expectLoose(_ phrase: String, _ kind: QuickAddDraft.Kind, _ title: String) 
     }
 }
 expectLoose("Party next Saturday 8pm", .event, "Party")
-expectLoose("Doctor 15 Nov", .reminder, "Doctor")
+// A date with no year, always ahead: a fixed one is in the past part of the year.
+let aheadDay = DateFormatter()
+aheadDay.locale = Locale(identifier: "en_US_POSIX")
+aheadDay.dateFormat = "d MMM"
+expectLoose("Doctor \(aheadDay.string(from: now.addingTimeInterval(20 * 86400)))", .reminder, "Doctor")
 
 expectError("", .empty)
 expectError("   ", .empty)
