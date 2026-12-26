@@ -8,7 +8,8 @@
 //
 //  The rules, in short:
 //
-//  - **Open or close the island** is the one shortcut held all the time.
+//  - **Open or close the island** is held all the time, and so is **Start a
+//    Claude session** while Claude is one of the island's faces.
 //  - **Previous and next face are held only while the open island is in
 //    front of you** — the pointer is on it, or the open shortcut is holding
 //    it — on a face, with no field taking keys, and only toward a face that's
@@ -38,6 +39,7 @@ import Foundation
 
 enum ShortcutAction: String, CaseIterable, Codable {
     case toggleIsland
+    case newPrompt
     case previousFace
     case nextFace
     case approve
@@ -51,7 +53,7 @@ enum ShortcutAction: String, CaseIterable, Codable {
     // click elsewhere, or a visit and leaving put it away.
 
     /// The ones Settings lists, in its order: all of them.
-    static let configurable: [ShortcutAction] = [.toggleIsland, .previousFace, .nextFace,
+    static let configurable: [ShortcutAction] = [.toggleIsland, .newPrompt, .previousFace, .nextFace,
                                                  .approve, .deny, .option1, .option2, .option3, .option4]
     static let options: [ShortcutAction] = [.option1, .option2, .option3, .option4]
     static let faces: [ShortcutAction] = [.previousFace, .nextFace]
@@ -60,7 +62,7 @@ enum ShortcutAction: String, CaseIterable, Codable {
     var isWhilePending: Bool {
         switch self {
         case .approve, .deny, .option1, .option2, .option3, .option4: return true
-        case .toggleIsland, .previousFace, .nextFace: return false
+        case .toggleIsland, .newPrompt, .previousFace, .nextFace: return false
         }
     }
 
@@ -87,6 +89,7 @@ enum ShortcutAction: String, CaseIterable, Codable {
     var title: String {
         switch self {
         case .toggleIsland: return "Open or close the island"
+        case .newPrompt: return "Start a Claude session"
         case .approve: return "Approve"
         case .deny: return "Deny"
         case .option1: return "Option 1"
@@ -115,6 +118,8 @@ enum ShortcutAction: String, CaseIterable, Codable {
     var defaultCombo: KeyCombo {
         switch self {
         case .toggleIsland: return KeyCombo(0x30, KeyCombo.option)      // kVK_Tab
+        // The island's own key, shifted: it opens it too, to write on.
+        case .newPrompt: return KeyCombo(0x30, KeyCombo.option | KeyCombo.shift)
         case .approve: return KeyCombo(0x27, KeyCombo.control)          // kVK_ANSI_Quote
         case .deny: return KeyCombo(0x35, KeyCombo.control)             // kVK_Escape
         case .option1: return KeyCombo(0x12, KeyCombo.option)           // kVK_ANSI_1
@@ -306,6 +311,7 @@ enum ShortcutNotes {
         case (0x31, o | cmd): return "macOS uses ⌥⌘Space for Finder search."
         case (0x30, cmd): return "macOS uses \(combo.display()) to switch apps."
         case (0x30, o): return "AltTab and other window switchers use \(combo.display()), if you have one."
+        case (0x30, o | KeyCombo.shift): return "AltTab and other window switchers go backwards on \(combo.display()), if you have one."
         case (0x35, o): return "Also macOS’s Speak Selection key, when that’s on (Accessibility › Spoken Content)."
         case (0x35, o | cmd): return "macOS uses \(combo.display()) for Force Quit."
         case (0x24, o): return "Claude Code uses \(combo.display()) for a newline: while a request waits, one typed in any terminal would answer it instead."
@@ -349,6 +355,8 @@ struct ShortcutContext: Equatable {
     /// the open shortcut), on a face with one before it / after it to go to.
     var canPageBack = false
     var canPageForward = false
+    /// A session can be started from the island: Claude is one of its faces.
+    var canPrompt = false
 }
 
 /// Where the open island is, as far as the user goes. Read off the islands
@@ -442,6 +450,8 @@ enum ShortcutCommand: Equatable {
     /// One face back (-1) or on (+1), as a swipe would.
     case stepFace(Int)
     case toggleIsland
+    /// Open the island on the prompt page, or close it if that's up.
+    case newPrompt
     case none
 }
 
@@ -456,6 +466,7 @@ enum ShortcutPlan {
     static func active(_ context: ShortcutContext, bindings: ShortcutBindings) -> [ShortcutAction: KeyCombo] {
         guard context.running else { return [:] }
         var wanted: [ShortcutAction] = [.toggleIsland]
+        if context.canPrompt { wanted.append(.newPrompt) }
         if !context.composing {
             if context.canPageBack { wanted.append(.previousFace) }
             if context.canPageForward { wanted.append(.nextFace) }
@@ -498,6 +509,8 @@ enum ShortcutPlan {
         switch action {
         case .toggleIsland:
             return context.running ? .toggleIsland : .none
+        case .newPrompt:
+            return context.running && context.canPrompt ? .newPrompt : .none
         case .previousFace, .nextFace:
             guard context.running, !context.composing, let step = action.faceStep,
                   step < 0 ? context.canPageBack : context.canPageForward else { return .none }
@@ -584,7 +597,7 @@ extension ShortcutPlan {
         Set(held.keys.filter { action in
             switch command(for: action, context: context, face: face) {
             case .approve, .deny, .confirmRemember, .cancelRemember, .pick, .submit: return true
-            case .reveal, .toggleIsland, .stepFace, .none: return false
+            case .reveal, .toggleIsland, .newPrompt, .stepFace, .none: return false
             }
         })
     }

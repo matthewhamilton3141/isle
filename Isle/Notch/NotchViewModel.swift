@@ -58,6 +58,8 @@ enum ComposeKind: Equatable {
     case denial
     /// "Add event or reminder…" on the agenda face.
     case quickAdd
+    /// A new session's prompt (`PromptFace`).
+    case prompt
 }
 
 /// What became of a reply, in the order it can happen. Nothing here is
@@ -376,7 +378,7 @@ final class NotchViewModel: ObservableObject {
     var claudeFaceFrozen: Bool { Self.holdsClaudeFace(composing) }
 
     private static func holdsClaudeFace(_ kind: ComposeKind?) -> Bool {
-        kind == .reply || kind == .answer || kind == .denial
+        kind == .reply || kind == .answer || kind == .denial || kind == .prompt
     }
 
     /// The request the answer or denial being typed is for: the one on the
@@ -667,6 +669,7 @@ final class NotchViewModel: ObservableObject {
     /// itself rather than forwarded through this model: none of it changes
     /// anything outside that face.
     let agendaModel: AgendaModel
+    let promptModel: PromptModel
 
     /// A drag carrying files is in flight somewhere on screen, as
     /// `FileDragWatch` reads it off the global mouse events and the drag
@@ -1058,6 +1061,7 @@ final class NotchViewModel: ObservableObject {
         if applyAny || resolved.state != claudeState || resolved.subagents != claudeSubagents {
             applyClaudeStatus(resolved)
         }
+        showStartedPrompt()
         updateKeepAwake()
         updateSessionList()
         syncIslandBackground()
@@ -1499,6 +1503,11 @@ final class NotchViewModel: ObservableObject {
             sessionListShown = false
             updateReselectTimer(for: claudeState)
         }
+        promptModel.dismissFailure()
+        releasePinSoon()
+    }
+
+    private func releasePinSoon() {
         pinRelease?.cancel()
         guard sessionPin != nil else { return }
         pinRelease = Task { [weak self] in
@@ -1719,6 +1728,7 @@ final class NotchViewModel: ObservableObject {
         let agenda = AgendaMonitor()
         self.agenda = agenda
         self.agendaModel = AgendaModel(monitor: agenda)
+        self.promptModel = PromptModel(settings: resolvedSettings)
 
         // The timer publishes on its own object; the island reads it through
         // this model, so forward its changes (they're at most once a second
@@ -1895,6 +1905,20 @@ final class NotchViewModel: ObservableObject {
         agenda.onDaysChanged = { [weak self] days in
             self?.agendaModel.update(days: days)
         }
+
+        promptModel.onStarted = { [weak self] project, id in
+            guard let self else { return }
+            self.startedPrompt = id.map { ($0, Date().addingTimeInterval(Self.startedPromptWait)) }
+            self.showShortcutNotice(.promptStarted(in: project.name))
+            self.showStartedPrompt()
+        }
+        promptModel.onFailed = { [weak self] _ in self?.showShortcutNotice(.promptFailed) }
+        // What the faces outside the page read off it; the page reads the
+        // rest itself.
+        Publishers.Merge(promptModel.$phase.dropFirst().removeDuplicates().map { _ in () },
+                         promptModel.$hooked.dropFirst().removeDuplicates().map { _ in () })
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &cancellables)
 
         agendaModel.onAdded = { [weak self] in
             guard self?.composing == .quickAdd else { return }
@@ -2746,6 +2770,8 @@ final class NotchViewModel: ObservableObject {
             // The Claude face and the home tile count agent view's sessions;
             // opening the panel is the moment to have them current.
             if settings.effectiveMode.showsClaude { agentsMonitor.cue() }
+            // With nothing running, the face says why: no hook, or no session.
+            if claudeState == .disconnected { Task { [promptModel] in await promptModel.refreshHook() } }
             // The shelf's watches catch a file leaving; this catches what a
             // watch can't (a volume that went before its watch was set).
             shelf.prune()
@@ -2984,7 +3010,7 @@ final class NotchViewModel: ObservableObject {
     /// panel shows — not the list, not another face. Where a shortcut's
     /// press counts as made in view of it (see `ShortcutPlan.command`).
     var showsPendingRequestFace: Bool {
-        pendingRequest != nil && expandedPlace == .face(.claude) && !sessionListShown
+        pendingRequest != nil && expandedPlace == .face(.claude) && !sessionListShown && !promptShown
     }
 
     /// Puts the pending request's face up — out of the list, onto the Claude
@@ -3148,6 +3174,62 @@ final class NotchViewModel: ObservableObject {
         }
     }
 
+    // MARK: A new session (`PromptFace`)
+
+    /// Claude is one of Isle's faces, so there's a face to write on.
+    var canPrompt: Bool { offeredTabs.contains(.claude) }
+
+    /// Approvals and questions are answered on the island.
+    var answersFromNotch: Bool { settings.answerFromNotch }
+
+    /// The Claude face shows the prompt page: while one is written, while
+    /// it's starting, and until a failure has been seen — but never over a
+    /// request, once the field has let go.
+    var promptShown: Bool {
+        if composing == .prompt { return true }
+        return promptModel.phase != .idle && pendingRequest == nil && !sessionListShown
+    }
+
+    /// Opens the page and its field, from the shortcut, the face or the
+    /// list. Never over another field someone is typing in.
+    func openPrompt() {
+        guard canPrompt, composing == nil, !promptModel.isStarting else { return }
+        closeSessionList()
+        if expandedPlace != .face(.claude) { selectTab(.claude) }
+        promptModel.opened()
+        beginCompose(.prompt)
+    }
+
+    /// Off the page without starting it. The text is kept.
+    func closePrompt() {
+        if composing == .prompt { endCompose() }
+        promptModel.dismissFailure()
+    }
+
+    /// The session just started, until the registry has it or the wait is
+    /// up: the start of its id, as the CLI printed it.
+    private var startedPrompt: (id: String, until: Date)?
+    private static let startedPromptWait: TimeInterval = 30
+
+    /// Puts the session the user just started on the island, as if picked
+    /// from the list, once it's there to be shown. With no panel open the
+    /// pick lasts as long as it does after one closes.
+    private func showStartedPrompt() {
+        guard let started = startedPrompt else { return }
+        guard started.until > Date() else {
+            startedPrompt = nil
+            return
+        }
+        // A field someone is typing in holds the face still; a request
+        // waiting on the island isn't pushed off it.
+        guard !claudeFaceFrozen, pendingRequest == nil,
+              let session = claudeSessions.first(where: { $0.sessionId.hasPrefix(started.id) }),
+              claudeStatuses.contains(where: { $0.sessionId == session.sessionId }) else { return }
+        startedPrompt = nil
+        pinSession(session.sessionId)
+        if hoveredIslands == 0 { releasePinSoon() }
+    }
+
     /// Starts taking keys for one of the face's fields. The panel becomes key
     /// (without activating Isle) in response; see `NotchWindowController`.
     func beginCompose(_ kind: ComposeKind) {
@@ -3160,6 +3242,8 @@ final class NotchViewModel: ObservableObject {
             guard pendingRequest?.kind == .approval, !isAnsweringRequest, !isReviewingRemember else { return }
         case .quickAdd:
             guard showsAgenda else { return }
+        case .prompt:
+            guard canPrompt, !promptModel.isStarting else { return }
         }
         guard composing != kind else { return }
         if kind == .answer || kind == .denial, let request = pendingRequest, draftsRequestId != request.id {
@@ -3213,6 +3297,7 @@ final class NotchViewModel: ObservableObject {
         // The first Return previews, a second adds — and an add that lands
         // ends composing (see `agendaModel.onAdded`).
         case .quickAdd: agendaModel.submit()
+        case .prompt: if promptModel.submit() { composing = nil }
         case nil: break
         }
     }
@@ -3640,7 +3725,7 @@ final class NotchViewModel: ObservableObject {
         case .claude:
             if face == expandedPlace.face, let question = questionContentHeight(room: room) { return question }
             // A reply grown past one line takes the panel with it.
-            let extra = face == expandedPlace.face && composing == .reply ? replyFieldExtra : 0
+            let extra = face == expandedPlace.face && composing == .reply || composing == .prompt ? replyFieldExtra : 0
             return extra > 0 ? NotchMetrics.standardContentHeight(room: room) + extra : nil
         case .agenda: return min(room, AgendaLayout.contentHeight)
         case .shelf: return min(room, ShelfLayout.contentHeight(rows: shelfRows))
@@ -3672,6 +3757,8 @@ final class NotchViewModel: ObservableObject {
     /// the panel's height alike, so the two agree.
     var claudeHasActions: Bool {
         if composing == .reply || jumpAttaches || jumpTarget != nil || canReply { return true }
+        // Nothing running: the way to start something.
+        if claudeState == .disconnected, canPrompt { return true }
         if case .dialog = replyGate { return true }
         switch replyDelivery {
         case .sending, .sent: return true
@@ -3690,7 +3777,7 @@ final class NotchViewModel: ObservableObject {
     /// a question whose descriptions had to shorten asks for the height it's
     /// drawn at rather than the cap with a gap above the buttons.
     func questionContentHeight(room: CGFloat) -> CGFloat? {
-        guard expandedPlace == .face(.claude), !sessionListShown,
+        guard expandedPlace == .face(.claude), !sessionListShown, !promptShown,
               let request = pendingRequest, request.kind == .question else {
             return nil
         }

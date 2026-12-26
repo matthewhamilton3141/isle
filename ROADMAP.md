@@ -2970,6 +2970,31 @@ background.
   wherever the pointer was. So did shortcuts and the Settings preview.
 - Tests: `scripts/test-closed-island.sh`, `test-haptics.sh`.
 
+## 2.0 — Prompt bar · built (`feature/prompt-bar`), not yet tried by hand
+
+Start a Claude Code session from the island: write the prompt, pick the folder,
+press Return. Second of three for 2.0.
+
+- **Opened** by the "+" on the Claude face and the session list, by the "Start
+  a session…" bar when nothing is running, or by ⌥⇧Tab from anywhere.
+- **Folder:** the ones Claude Code has marked trusted in `~/.claude.json` and
+  that still exist, last used first. Tab steps through them.
+- **Permissions:** "Asks first" (`default`) or auto, on Shift-Tab; remembered.
+- **Runs** `claude --bg` in the user's login shell (`PromptStarter`), so it's a
+  background session: approvals and questions come to the island, and Jump
+  attaches to it in Terminal. There is no typing a reply to it from the island.
+- **After:** the new session takes the island once Claude Code's own records
+  have it, and gives it up to one that needs you. If it can't start, the page
+  stays with the text and says why in the CLI's words.
+- **The "+"** sits beside the session chip only where both fit, so it never
+  pushes the chip under the camera (it did at first). The list always has it.
+- **Not started** without Isle's hook: it would run unseen.
+- Tests: `scripts/test-prompt-bar.sh` (a stub `claude`, run through real zsh,
+  bash and sh; the page typed into with real key events),
+  `test-wings-clear.sh` (nothing drawn under the camera, in any fixture).
+
+**Open:** replying to a background session (stop it, then `--resume`).
+
 ## Parked — pending research
 
 ### Scheduled Prompts

@@ -37,6 +37,7 @@ final class AppSettings: ObservableObject {
     private static let statusWordsKey = "isle.statusWords"
     private static let keepAwakeWhileWorkingKey = "isle.keepAwakeWhileWorking"
     private static let answerFromNotchKey = "isle.answerFromNotch"
+    private static let promptModeKey = "isle.promptMode"
     private static let optionDescriptionsKey = "isle.optionDescriptions"
     private static let guardCommandsKey = "isle.guardCommands"
     private static let guardedCommandsKey = "isle.guardedCommands"
@@ -219,6 +220,12 @@ final class AppSettings: ObservableObject {
     /// fallback.
     @Published var answerFromNotch: Bool {
         didSet { defaults.set(answerFromNotch, forKey: Self.answerFromNotchKey) }
+    }
+
+    /// What a session started from the island may do without asking: the
+    /// last one chosen there.
+    @Published var promptMode: PromptMode {
+        didSet { defaults.set(promptMode.rawValue, forKey: Self.promptModeKey) }
     }
 
     /// Whether the guarded-commands list is in force (Milestone 17): the
@@ -532,6 +539,7 @@ final class AppSettings: ObservableObject {
         showStatusWords = defaults.object(forKey: Self.statusWordsKey) as? Bool ?? false
         keepAwakeWhileWorking = defaults.object(forKey: Self.keepAwakeWhileWorkingKey) as? Bool ?? false
         answerFromNotch = defaults.object(forKey: Self.answerFromNotchKey) as? Bool ?? true
+        promptMode = PromptMode(rawValue: defaults.string(forKey: Self.promptModeKey) ?? "") ?? .ask
         optionDescriptions = OptionDescriptions(rawValue: defaults.string(forKey: Self.optionDescriptionsKey) ?? "")
             ?? .default
         guardCommands = defaults.object(forKey: Self.guardCommandsKey) as? Bool ?? false

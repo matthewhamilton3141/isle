@@ -116,6 +116,7 @@ enum ShortcutsTests {
         heldWhile()
         commands()
         facePaging()
+        newPrompt()
         faceTracking()
         center()
         endToEnd()
@@ -258,17 +259,51 @@ enum ShortcutsTests {
                                        center: center, host: host)
         func spin() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         shortcuts.refresh(); spin()
-        equal(registrar.heldActions, [.toggleIsland], "nothing to page: neither face key taken")
+        equal(registrar.heldActions, [.toggleIsland, .newPrompt], "nothing to page: neither face key taken")
         host.pageable = [1]
         shortcuts.refresh(); spin()
-        equal(registrar.heldActions, [.toggleIsland, .nextFace], "on the first face, in front of you: ⌥→ taken, ⌥← not")
+        equal(registrar.heldActions, [.toggleIsland, .newPrompt, .nextFace], "on the first face, in front of you: ⌥→ taken, ⌥← not")
         registrar.press(.nextFace)
         equal(host.calls, ["step 1"], "a press steps the host one face on")
         registrar.press(.previousFace)
         equal(host.calls, ["step 1"], "a key not held does nothing")
         host.pageable = []
         shortcuts.refresh(); spin()
-        equal(registrar.heldActions, [.toggleIsland], "island put away: both let go")
+        equal(registrar.heldActions, [.toggleIsland, .newPrompt], "island put away: both let go")
+    }
+
+    // MARK: - Starting a session
+
+    @MainActor
+    static func newPrompt() {
+        print("New session")
+        equal(defaults[.newPrompt].combo, KeyCombo(kVK_Tab, o | s), "⌥⇧Tab")
+        var ctx = Ctx(running: true)
+        equal(plan(ctx), [.toggleIsland], "Claude not on the island: not held")
+        equal(cmdFor(.newPrompt, ctx, .hidden), .none, "and does nothing")
+        ctx.canPrompt = true
+        equal(plan(ctx), [.toggleIsland, .newPrompt], "Claude on it: held all the time")
+        ctx.composing = true
+        equal(plan(ctx), [.toggleIsland, .newPrompt], "and while it's written, to put it away again")
+        ctx.running = false
+        equal(plan(ctx), [], "not running: nothing")
+
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "isle.shortcut-tests.\(UUID().uuidString)")!)
+        let registrar = FakeRegistrar()
+        let host = FakeHost()
+        let vm = NotchViewModel(settings: settings)
+        vm.promptModel.preview(projects: [])
+        let shortcuts = NotchShortcuts(viewModel: vm, settings: settings, center: HotKeyCenter(registrar: registrar), host: host)
+        func spin() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        shortcuts.refresh(); spin()
+        registrar.press(.newPrompt); spin()
+        equal(host.calls, ["open"], "a press opens the island")
+        check(vm.composing == .prompt && vm.expandedPlace == .face(.claude), "on the prompt")
+        registrar.press(.newPrompt); spin()
+        equal(host.calls, ["open", "toggle"], "again: it's put away")
+        settings.mode = .music
+        shortcuts.refresh(); spin()
+        equal(registrar.heldActions, [.toggleIsland], "music alone: the key is let go")
     }
 
     // MARK: - Bindings
@@ -712,20 +747,20 @@ enum ShortcutsTests {
         func spin(_ seconds: TimeInterval = 0.05) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
         shortcuts.refresh(); spin()
-        equal(reg.heldActions, [.toggleIsland], "idle: open/close only")
+        equal(reg.heldActions, [.toggleIsland, .newPrompt], "idle: open/close only")
 
         vm.applyPreviewFixture(ClaudePanelFixture(
             name: "t", state: .needsApproval, action: "Bash", target: "git",
             request: ClaudePanelFixture.approval("Bash", "git status")))
         spin()
-        equal(reg.heldActions, [.toggleIsland], "the instant it lands: not yet")
+        equal(reg.heldActions, [.toggleIsland, .newPrompt], "the instant it lands: not yet")
         spin(ShortcutPlan.armDelay + 0.15)
-        equal(reg.heldActions, [.toggleIsland, .approve, .deny], "half a second on: ⌥⏎ and ⌥⎋ held, with no prompt to refresh")
+        equal(reg.heldActions, [.toggleIsland, .newPrompt, .approve, .deny], "half a second on: ⌥⏎ and ⌥⎋ held, with no prompt to refresh")
 
         vm.beginCompose(.denial); spin()
-        equal(reg.heldActions, [.toggleIsland], "No, and tell Claude…: the field has the keys")
+        equal(reg.heldActions, [.toggleIsland, .newPrompt], "No, and tell Claude…: the field has the keys")
         vm.endCompose(); spin()
-        equal(reg.heldActions, [.toggleIsland, .approve, .deny], "field closed: back")
+        equal(reg.heldActions, [.toggleIsland, .newPrompt, .approve, .deny], "field closed: back")
 
         let guarded = ClaudePanelFixture.guardedApproval("Bash", command: "git push origin main", pattern: "git push")
         vm.applyPreviewFixture(ClaudePanelFixture(name: "g", state: .needsApproval, action: "Bash", target: "git",
@@ -739,24 +774,24 @@ enum ShortcutsTests {
         vm.applyPreviewFixture(ClaudePanelFixture(name: "o", state: .needsApproval, action: "Bash", target: "ls",
                                                   request: other))
         spin()
-        equal(reg.heldActions, [.toggleIsland], "the next request is armed afresh")
+        equal(reg.heldActions, [.toggleIsland, .newPrompt], "the next request is armed afresh")
         spin(ShortcutPlan.armDelay + 0.15)
-        equal(reg.heldActions, [.toggleIsland, .approve, .deny], "and held half a second on")
+        equal(reg.heldActions, [.toggleIsland, .newPrompt, .approve, .deny], "and held half a second on")
 
         vm.applyPreviewFixture(ClaudePanelFixture(name: "w", state: .working, action: "Bash", target: "ls"))
         spin()
-        equal(reg.heldActions, [.toggleIsland], "answered elsewhere, or expired: let go at once")
+        equal(reg.heldActions, [.toggleIsland, .newPrompt], "answered elsewhere, or expired: let go at once")
 
         print("End to end: a question")
         vm.applyPreviewFixture(ClaudePanelFixture(name: "q", state: .needsQuestion,
                                                   request: ClaudePanelFixture.question([ClaudePanelFixture.threeOptions])))
         spin(ShortcutPlan.armDelay + 0.15)
-        equal(reg.heldActions, [.toggleIsland, .option1, .option2, .option3], "three options: ⌥1…⌥3")
+        equal(reg.heldActions, [.toggleIsland, .newPrompt, .option1, .option2, .option3], "three options: ⌥1…⌥3")
         vm.applyPreviewFixture(ClaudePanelFixture(name: "m", state: .needsQuestion,
                                                   request: ClaudePanelFixture.question([ClaudePanelFixture.multiSelect])))
         spin(ShortcutPlan.armDelay + 0.15)
         let multi = ClaudePanelFixture.multiSelect.options.count
-        equal(reg.heldActions, Set([.toggleIsland, .approve] + A.options.prefix(multi)), "multi-select: and ⌥⏎ for Done")
+        equal(reg.heldActions, Set([.toggleIsland, .newPrompt, .approve] + A.options.prefix(multi)), "multi-select: and ⌥⏎ for Done")
 
         print("End to end: presses that only reveal")
         host.islandPresence = .closed
