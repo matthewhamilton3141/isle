@@ -3030,7 +3030,10 @@ go of the keys first. The freeze needs real keyboard focus, so the test
 A fourth background beside Prism: half its border, clearer glass, and the
 glass itself darkening toward the top, so the camera sits in it with no halo
 of its own. A fade in the camera's shape looked like a smudge at every size. What differs is one struct, `IslandPrism.Look`;
-Prism keeps its own numbers, and a test holds it to them.
+Prism keeps its own numbers, and a test holds it to them. The blend round the
+camera is the one thing they share: Matthew asked for Mu's in Prism too
+(2026-12-26), in place of a black fade 85pt wide. Off the notch Prism stays
+clear to its top.
 
 The shine follows two pictures Matthew sent: a crystal ("make it like less
 intense") for the double rim, and iridescent folded glass ("not a ribbon
