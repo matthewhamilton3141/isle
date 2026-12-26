@@ -1191,7 +1191,7 @@ extension IslandPrism {
         /// effect") for the colour on it. The pane itself stays clear: with
         /// the colour and its folds inside too, "the inside looks really
         /// weird", but the rim "looks so clean". A deep cap, so what is
-        /// behind doesn't show as grain, and one curved reflection over it.
+        /// behind doesn't show as grain, and a soft reflection over it.
         /// No bar, no frost behind the content and no colour in the corners
         /// alone: Matthew has turned each of those down.
         static let mu = Look(
@@ -1199,7 +1199,7 @@ extension IslandPrism {
             bottomCornerRadius: 27, horizonFeather: 12,
             edgeTint: 0.07, lipTint: 0.03,
             cap: 0.22, capStrength: 0.92, scrim: 0.08,
-            spreadAcross: 10, spreadDown: 3, edgeLight: 1, gloss: 0.17)
+            spreadAcross: 10, spreadDown: 3, edgeLight: 1, gloss: 0.24)
 
         /// What pure white behind the content comes out as, 0 to 1, where
         /// the reflection is brightest.
