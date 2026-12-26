@@ -188,8 +188,9 @@ private struct IslandGlassBlend: View, Animatable {
                 if background.isLens {
                     PrismShade(look: look)
                     PrismCap(look: look)
-                    if look.caustic > 0 {
-                        PrismCaustic(strength: look.caustic, progress: max(progress, lift))
+                    if look.flow > 0 {
+                        PrismFlow(colors: .deep, progress: max(progress, lift))
+                            .opacity(look.flow)
                     }
                     if let look = IslandPrism.bandLook {
                         PrismBand(look: look, housing: notch, shift: housingShift, lift: lift)
