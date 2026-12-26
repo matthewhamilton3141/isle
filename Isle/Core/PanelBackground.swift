@@ -30,7 +30,7 @@ enum PanelBackground: String, CaseIterable, Identifiable {
     case prism
     /// Prism pared down, an experiment beside it: the same lens with a
     /// border half as wide, clearer glass, less black round the camera, and
-    /// a thin line of the cover's colours along its edge
+    /// light that splits into colours at its edge and in the pane
     /// (`IslandPrism.Look.mu`). Nothing of Prism's changes with it.
     case mu
 
@@ -65,7 +65,7 @@ enum PanelBackground: String, CaseIterable, Identifiable {
         case .prism:
             return "A clear lens that bends what’s behind it, with the music split into a spectrum along its lip."
         case .mu:
-            return "Prism, pared down: thinner and clearer, with a line of the cover’s colours along its edge."
+            return "Prism, pared down: thinner and clearer, a crystal that splits the light at its edge."
         }
     }
 
