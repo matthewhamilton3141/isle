@@ -77,7 +77,10 @@ struct ClaudeExpandedView: View {
         let listing = viewModel.sessionListShown
         return ZStack(alignment: .topLeading) {
             Group {
-                if listing {
+                if viewModel.promptShown {
+                    PromptFace(viewModel: viewModel, model: viewModel.promptModel)
+                        .transition(.opacity)
+                } else if listing {
                     sessionListFace
                         .transition(.opacity)
                 } else if let asking {
@@ -93,6 +96,7 @@ struct ClaudeExpandedView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(.easeInOut(duration: 0.22), value: listing)
+        .animation(.easeInOut(duration: 0.22), value: viewModel.promptShown)
         // A field opening or closing — the reply bar clicked, Esc, a click
         // in another app, a send — and whatever the face held while it was
         // open landing as it lets go: one change, on one spring.
@@ -115,8 +119,10 @@ struct ClaudeExpandedView: View {
         // still; what Claude needs meanwhile, or that the question being
         // answered has gone, is said here, over the face's top-right
         // corner, without moving anything.
-        .overlay(alignment: .topTrailing) {
+        // (On the prompt page, at its foot: its field is at the top.)
+        .overlay(alignment: viewModel.promptShown ? .bottomTrailing : .topTrailing) {
             composeNotice
+                .padding(.bottom, viewModel.promptShown ? L.bottomInset : 0)
         }
         // The wings: raised out of the face's box into the housing band,
         // either side of the camera, the way the album rises beside it on
@@ -142,7 +148,8 @@ struct ClaudeExpandedView: View {
             notice(gone, tint: Self.lifted(stateColor(.warning)))
         } else if let refusal = viewModel.replyRefusal {
             notice(refusal, tint: Self.lifted(stateColor(.warning)))
-        } else if viewModel.claudeNeedsYouWhileComposing {
+        } else if viewModel.claudeNeedsYouWhileComposing
+                    || (viewModel.composing == .prompt && viewModel.pendingRequest != nil) {
             notice("Claude needs you — finish, or esc", tint: Self.lifted(stateColor(.warning)))
         }
     }
@@ -201,8 +208,13 @@ struct ClaudeExpandedView: View {
     /// question its header; on the list the way back.
     @ViewBuilder
     private var leftWing: some View {
-        if viewModel.sessionListShown {
-            listBack
+        if viewModel.promptShown {
+            promptBack
+        } else if viewModel.sessionListShown {
+            HStack(spacing: 8) {
+                listBack
+                newSession
+            }
         } else if let asking {
             questionWing(asking.request, question: asking.question)
         } else {
@@ -219,11 +231,13 @@ struct ClaudeExpandedView: View {
         }
     }
 
-    /// The other sessions and the way to them, ahead of the crumb; the
-    /// list's count on the list.
+    /// The other sessions and the way to them, and a new one, ahead of the
+    /// crumb; the list's count on the list.
     @ViewBuilder
     private var rightWing: some View {
-        if viewModel.sessionListShown {
+        if viewModel.promptShown {
+            EmptyView()
+        } else if viewModel.sessionListShown {
             listCount
         } else {
             sessionMarks
@@ -904,24 +918,48 @@ struct ClaudeExpandedView: View {
     /// "More than one" counts the rows other than the island's own, so the
     /// list is reachable too when the island has nothing live and the only
     /// sessions are background ones agent view lists (Milestone 21).
+    ///
+    /// The + for a new session sits beside it only where both fit: beside a
+    /// camera they usually don't, and the wing's content would run on under
+    /// the housing. The list has the + as well (`leftWing`), a click away.
     @ViewBuilder
     private var sessionMarks: some View {
         let others = viewModel.otherSessions
         let elsewhere = viewModel.sessionList.filter { $0.id != viewModel.claudeSessionId }.count
-        let quiet = elsewhere - others.needYou - others.working
+        if elsewhere > 0 || !others.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                if offersNewSession {
+                    ForEach(ChipForm.allCases, id: \.self) { form in
+                        HStack(spacing: 6) {
+                            sessionMark(others, elsewhere: elsewhere, form: form)
+                            newSession
+                        }
+                    }
+                }
+                ForEach(ChipForm.allCases, id: \.self) { sessionMark(others, elsewhere: elsewhere, form: $0) }
+            }
+        } else if offersNewSession {
+            newSession
+        }
+    }
+
+    /// Not beside a request: the wing is about that. Nor over the bar that
+    /// does the same (`PromptBar`).
+    private var offersNewSession: Bool {
+        viewModel.canPrompt && viewModel.pendingRequest == nil && viewModel.claudeState != .disconnected
+    }
+
+    /// The chip in one of its forms: in words where the wing has the room,
+    /// else as the counts in their states' colours — amber needs you, the
+    /// working colour busy — which the tooltip says in words.
+    @ViewBuilder
+    private func sessionMark(_ others: ClaudeOtherSessions, elsewhere: Int, form: ChipForm) -> some View {
         if elsewhere > 0 {
+            let quiet = elsewhere - others.needYou - others.working
             Button {
                 viewModel.showSessionList()
             } label: {
-                // In words where the wing has the room; else as the counts
-                // in their states' colours — amber needs you, the working
-                // colour busy — which the tooltip says in words.
-                ViewThatFits(in: .horizontal) {
-                    sessionChip(others, quiet: quiet, form: .words)
-                    sessionChip(others, quiet: quiet, form: .counts)
-                    sessionChip(others, quiet: quiet, form: .total)
-                    sessionChip(others, quiet: quiet, form: .tight)
-                }
+                sessionChip(others, quiet: quiet, form: form)
             }
             .buttonStyle(.plain)
             .help(sessionsHelp(others, quiet: quiet))
@@ -929,14 +967,9 @@ struct ClaudeExpandedView: View {
             .accessibilityLabel(others.isEmpty && quiet > 0
                                 ? "\(quiet) more \(quiet == 1 ? "session" : "sessions"), show every session"
                                 : "Every session, \(viewModel.sessionList.count) live")
-        } else if !others.isEmpty {
-            ViewThatFits(in: .horizontal) {
-                sessionChip(others, quiet: 0, form: .words, chevron: false)
-                sessionChip(others, quiet: 0, form: .counts, chevron: false)
-                sessionChip(others, quiet: 0, form: .total, chevron: false)
-                sessionChip(others, quiet: 0, form: .tight, chevron: false)
-            }
-            .help(sessionsHelp(others, quiet: 0))
+        } else {
+            sessionChip(others, quiet: 0, form: form, chevron: false)
+                .help(sessionsHelp(others, quiet: 0))
         }
     }
 
@@ -949,7 +982,7 @@ struct ClaudeExpandedView: View {
     }
 
     /// `tight` is `total` drawn closer, for the widest housings.
-    private enum ChipForm { case words, counts, total, tight }
+    private enum ChipForm: CaseIterable { case words, counts, total, tight }
 
     /// The other sessions as a chip, in the fullest form the wing holds:
     /// "● 1 needs you  ● 1 working ›", then "● 1  ● 1 ›", then the total
@@ -1066,6 +1099,44 @@ struct ClaudeExpandedView: View {
             .padding(.bottom, L.sessionListBottomInset)
         }
         .animation(.easeInOut(duration: 0.2), value: rows)
+    }
+
+    /// The prompt page's left wing: what it is, and the way off it.
+    private var promptBack: some View {
+        Button {
+            viewModel.closePrompt()
+        } label: {
+            Label("New session", systemImage: "chevron.left")
+                .font(IsleType.headline)
+                .labelStyle(MetaLabelStyle())
+                .foregroundStyle(.white.opacity(0.9))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("Back")
+        .hoverGrow()
+    }
+
+    /// Opens the prompt page, from any Claude face with nothing to answer.
+    @ViewBuilder
+    private var newSession: some View {
+        if viewModel.canPrompt {
+            Button {
+                viewModel.openPrompt()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(width: L.chipHeight, height: L.chipHeight)
+                    .background(Circle().fill(.white.opacity(0.12)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Start a Claude session")
+            .accessibilityLabel("Start a Claude session")
+            .hoverGrow()
+        }
     }
 
     /// The list's left wing: the way back to the face.
@@ -1456,6 +1527,8 @@ struct ClaudeExpandedView: View {
     private var statusActions: some View {
         if viewModel.composing == .reply {
             replyField
+        } else if viewModel.claudeState == .disconnected, viewModel.jumpTarget == nil, viewModel.canPrompt {
+            PromptBar(text: viewModel.promptModel.draft) { viewModel.openPrompt() }
         } else {
             // The session's app by name, beside the reply field on a
             // terminal Isle can type into and alone on any other. Attaching
@@ -2063,7 +2136,8 @@ struct ClaudeExpandedView: View {
             if background > 0 {
                 return background == 1 ? "One session in the background" : "\(background) sessions in the background"
             }
-            return "Install the Claude Code hook to connect a session"
+            return viewModel.promptModel.hooked == true
+                ? "Nothing running right now" : "Install the Claude Code hook to connect a session"
         }
     }
 
@@ -2122,7 +2196,7 @@ private struct MetaLabelStyle: LabelStyle {
 ///
 /// One line: Claude Code submits a prompt on Return, so a reply can't carry
 /// one, and a question's answer or a denial's reason reads as one anyway.
-private struct ComposeField: View {
+struct ComposeField: View {
     @Binding var text: String
     let prompt: String
     let sendTitle: String
@@ -2135,6 +2209,8 @@ private struct ComposeField: View {
     var onHeight: ((CGFloat) -> Void)? = nil
     let onSend: () -> Void
     let onCancel: () -> Void
+    /// Tab, and with Shift held; nil leaves Tab alone.
+    var onTab: ((Bool) -> Void)? = nil
 
     @FocusState private var focused: Bool
     /// The window the field is in, for Shift-Return's newline.
@@ -2168,6 +2244,11 @@ private struct ComposeField: View {
                     return .handled
                 }
                 if !isEmpty { onSend() }
+                return .handled
+            }
+            .onKeyPress(keys: [.tab], phases: .down) { press in
+                guard let onTab else { return .ignored }
+                onTab(press.modifiers.contains(.shift))
                 return .handled
             }
             .onSubmit { if !isEmpty { onSend() } }

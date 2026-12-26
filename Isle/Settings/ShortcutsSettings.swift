@@ -27,6 +27,9 @@ struct ShortcutsSettingsSection: View {
     var body: some View {
         Section {
             row(.toggleIsland, subtitle: "Opens on the pointer’s screen; press again or click away to close.")
+            if settings.effectiveMode.showsClaude {
+                row(.newPrompt, subtitle: "Opens the island to write a prompt; it runs in the background.")
+            }
             groupRow("Previous or next face", subtitle: "As a swipe would.", actions: ShortcutAction.faces)
         } header: {
             Text("Island")

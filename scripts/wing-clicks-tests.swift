@@ -103,8 +103,26 @@ enum ClickProbe {
             }
             let chipRight = faceRight - wing.trailing
             report(!vm.sessionListShown, "\(label): list closed to start")
-            click(window, hosting, at: CGPoint(x: chipRight - 12, y: bandMid))
-            report(vm.sessionListShown, "\(label): a click on the sessions chip opens the list")
+            vm.promptModel.preview(projects: [])
+            // The "+" is last and the chip ends a gap before it, where the
+            // wing holds both; between the camera and the crumb it doesn't,
+            // and the chip has the wing to itself.
+            let both = mode == .claude || floating
+            if both {
+                click(window, hosting, at: CGPoint(x: chipRight - ClaudePanelLayout.chipHeight / 2, y: bandMid))
+                report(vm.promptShown, "\(label): a click on the plus opens the prompt")
+                click(window, hosting, at: CGPoint(x: faceX + 20, y: bandMid))
+                report(!vm.promptShown && !vm.sessionListShown, "\(label): a click on its way back closes it")
+            }
+            click(window, hosting, at: CGPoint(x: chipRight - (both ? ClaudePanelLayout.chipHeight + 6 : 0) - 12, y: bandMid))
+            report(vm.sessionListShown && !vm.promptShown, "\(label): a click on the sessions chip opens the list")
+            // The list has the "+" too, after its way back.
+            if !vm.sessionListShown { vm.showSessionList(); RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
+            var x = faceX + 70
+            while !vm.promptShown, vm.sessionListShown, x < faceX + wing.left { click(window, hosting, at: CGPoint(x: x, y: bandMid)); x += 8 }
+            report(vm.promptShown, "\(label): a click on the list's plus opens the prompt")
+            vm.closePrompt()
+            vm.showSessionList(); RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             // The list's back button, at the left wing's start — from the
             // list, opened by its action if the click above didn't.
             if !vm.sessionListShown { vm.showSessionList(); RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }

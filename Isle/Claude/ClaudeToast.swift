@@ -66,6 +66,15 @@ extension IslandToast {
         case notSent
     }
 
+    static func promptStarted(in project: String) -> IslandToast {
+        IslandToast(kind: .shortcut, glyph: .symbol("checkmark"), text: name(project, beside: " started"),
+                    tint: neutral, gate: .claudeSessions)
+    }
+
+    /// Why is on the Claude face, with the text.
+    static let promptFailed = IslandToast(kind: .shortcut, glyph: .symbol("exclamationmark.triangle.fill"),
+                                          text: "Claude didn’t start", tint: .orange, gate: .claudeSessions)
+
     static func shortcut(_ outcome: ShortcutOutcome, project: String?) -> IslandToast {
         let (symbol, word, tint): (String, String, Color) = {
             switch outcome {

@@ -152,6 +152,7 @@ final class NotchShortcuts {
         context.running = host?.shortcutsRunning ?? false
         context.composing = viewModel.composing != nil
         context.answering = viewModel.isAnsweringRequest
+        context.canPrompt = viewModel.canPrompt
         context.canPageBack = host?.canStepFace(-1) ?? false
         context.canPageForward = host?.canStepFace(1) ?? false
 
@@ -227,6 +228,13 @@ final class NotchShortcuts {
             faceTracker.restart(now: Date())
         case .toggleIsland:
             host?.toggleIslandFromShortcut()
+        case .newPrompt:
+            if viewModel.composing == .prompt {
+                host?.toggleIslandFromShortcut()
+            } else if viewModel.composing == nil {
+                host?.openIslandFromShortcut()
+                viewModel.openPrompt()
+            }
         case .stepFace(let step):
             host?.stepFaceFromShortcut(step)
         case .none:

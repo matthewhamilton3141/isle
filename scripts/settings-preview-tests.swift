@@ -147,6 +147,8 @@ enum SettingsPreviewTests {
         "haptics", "showWaitingStatus", "showStatusWords", "showBatteryEvents", "showDeviceBattery", "doneToastSeconds",
         // What an alert does, not how it looks.
         "expandOnAlert", "dismissAlertPanel", "keepAwakeWhileWorking", "guardCommands", "guardedCommands",
+        // How the next session starts: set on the prompt page itself.
+        "promptMode",
         // Sounds.
         "claudeAlertSoundEnabled", "claudeAlertSound", "claudeDoneSoundEnabled", "claudeDoneSound",
         "agendaSoundEnabled", "agendaSound", "pomodoroSoundEnabled", "pomodoroSound",
