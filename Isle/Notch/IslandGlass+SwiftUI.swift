@@ -155,8 +155,14 @@ private struct IslandGlassBlend: View, Animatable {
                 if look.edgeLight > 0, background.isLens {
                     // The open panel's on the notch, where the closed island
                     // is black; the capsule's too, off it.
-                    PrismEdgeLight(shape: shape, colors: edgeColors, opacity: look.edgeLight, lift: lift, progress: max(progress, lift))
-                        .opacity(max(IslandGlass.openOnlyOpacity(progress: progress), lift))
+                    Group {
+                        if let theme = look.theme {
+                            GlassThemeEdge(theme: theme, shape: shape, colors: edgeColors, lift: lift)
+                        } else {
+                            PrismEdgeLight(shape: shape, colors: edgeColors, opacity: look.edgeLight, lift: lift, progress: max(progress, lift))
+                        }
+                    }
+                    .opacity(max(IslandGlass.openOnlyOpacity(progress: progress), lift))
                 }
             }
         }
@@ -188,13 +194,17 @@ private struct IslandGlassBlend: View, Animatable {
                 if background.isLens {
                     PrismShade(look: look)
                     PrismCap(look: look)
-                    // Off the notch there is no camera to blend into, and
-                    // Prism is clear to its top; Mu's stays, to set off its
-                    // light from below.
-                    PrismDusk()
-                        .opacity(look.gloss > 0 ? 1 : 1 - lift)
-                    if look.gloss > 0 {
-                        PrismGloss(strength: look.gloss, colors: edgeColors, progress: max(progress, lift))
+                    if let theme = look.theme {
+                        GlassThemePane(theme: theme, colors: edgeColors, progress: max(progress, lift))
+                    } else {
+                        // Off the notch there is no camera to blend into, and
+                        // Prism is clear to its top; Mu's stays, to set off its
+                        // light from below.
+                        PrismDusk()
+                            .opacity(look.gloss > 0 ? 1 : 1 - lift)
+                        if look.gloss > 0 {
+                            PrismGloss(strength: look.gloss, colors: edgeColors, progress: max(progress, lift))
+                        }
                     }
                     if let look = IslandPrism.bandLook {
                         PrismBand(look: look, housing: notch, shift: housingShift, lift: lift)

@@ -35,11 +35,11 @@ do {
     for b in PanelBackground.allCases {
         check(PanelBackground.stored(b.rawValue) == b, "\(b.rawValue) round-trips")
     }
-    check(PanelBackground.allCases == [.black, .glass, .prism, .mu], "picker order: Black, Glass, Prism, Mu")
+    check(PanelBackground.allCases == [.black, .glass, .prism, .mu, .stained, .ink], "picker order: Black, Glass, Prism, Mu, Stained, Ink")
     check(!PanelBackground.black.isGlass, "Black isn't glass")
-    check(PanelBackground.allCases.filter(\.isGlass) == [.glass, .prism, .mu], "the others are glass")
-    check(PanelBackground.allCases.filter(\.isLens) == [.prism, .mu], "Prism and Mu are lenses")
-    check(Set(PanelBackground.allCases.map(\.title)).count == 4, "titles distinct")
+    check(PanelBackground.allCases.filter(\.isGlass) == [.glass, .prism, .mu, .stained, .ink], "the others are glass")
+    check(PanelBackground.allCases.filter(\.isLens) == [.prism, .mu, .stained, .ink], "Prism, Mu and the themes are lenses")
+    check(Set(PanelBackground.allCases.map(\.title)).count == 6, "titles distinct")
     check(PanelBackground.stored("prism") == .prism, "Prism is stored as \"prism\"")
     check(PanelBackground.allCases.filter(\.growsNotchGlow) == [.glass], "the notch glow is Glass's alone")
     check(PanelBackground.stored("glassNotchFade") == .black && PanelBackground.stored("glassNotchGlow") == .black, "unshipped interim values read as Black")
@@ -66,7 +66,7 @@ do {
     check(m.edgeTint < p.edgeTint && m.lipTint < p.lipTint, "its walls and lip clearer")
     check(m.spreadAcross == p.spreadAcross && m.spreadDown == p.spreadDown, "the same soft edge round the camera")
     // White text on what a white window comes out as behind the content.
-    for (name, look) in [("Prism", p), ("Mu", m)] {
+    for (name, look) in [("Prism", p), ("Mu", m), ("Ink", GlassTheme.ink.look)] {
         let c = look.lightest, l = c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
         check(1.05 / (l + 0.05) >= 4.5, "\(name): white text over a white window reads at 4.5 to 1", "\(1.05 / (l + 0.05))")
     }
@@ -77,6 +77,8 @@ do {
     check(zip(dusk, dusk.dropFirst()).allSatisfy { $0 - $1 < 0.013 }, "with no step in it")
     check(p.edgeLight == 0 && m.edgeLight > 0 && p.gloss == 0 && m.gloss > 0, "the shine is Mu's alone")
     check(IslandPrism.horizonStops(m).first!.alpha == m.edgeTint && IslandPrism.horizonStops(m).last!.alpha == m.lipTint, "Mu's horizon runs from its walls' shade to its lip's")
+    check(PanelBackground.stained.theme == .stained && PanelBackground.ink.theme == .ink && p.theme == nil && m.theme == nil, "Stained and Ink are themes, Prism and Mu aren't")
+    check(GlassTheme.allCases.allSatisfy { PanelBackground(rawValue: $0.rawValue)?.look == $0.look && $0.dusk.depth > IslandPrism.duskDepth }, "each theme has its look, darker at the camera than Mu")
     let housing = CGSize(width: 185, height: 32), e = IslandPrism.spreadExtent(housing: housing, look: m)
     check(IslandPrism.spreadAlpha(x: 0, y: 16, housing: housing, look: m) == 1 && IslandPrism.spreadAlpha(x: e.width / 2, y: 8, housing: housing, look: m) == 0, "black over the camera, gone at its own reach")
 }

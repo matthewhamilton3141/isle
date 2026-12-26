@@ -33,6 +33,12 @@ enum PanelBackground: String, CaseIterable, Identifiable {
     /// a reflection in it and the cover's colours along its rim
     /// (`IslandPrism.Look.mu`). Nothing of Prism's changes with it.
     case mu
+    /// Mu's pane in coloured glass, the cover's colours all the way through
+    /// (`GlassTheme.stained`).
+    case stained
+    /// Black at the notch, dissolving to bare glass at the bottom
+    /// (`GlassTheme.ink`).
+    case ink
 
     var id: String { rawValue }
 
@@ -40,7 +46,10 @@ enum PanelBackground: String, CaseIterable, Identifiable {
     var isGlass: Bool { self != .black }
 
     /// Whether that glass is a lens: Prism, and Mu.
-    var isLens: Bool { self == .prism || self == .mu }
+    var isLens: Bool { self != .black && self != .glass }
+
+    /// The theme it is, if it's one.
+    var theme: GlassTheme? { GlassTheme(rawValue: rawValue) }
 
     /// Whether the "Glow from the notch" setting means anything here: only
     /// Glass has a camera cutout biting into frosted glass for a glow to
@@ -53,6 +62,8 @@ enum PanelBackground: String, CaseIterable, Identifiable {
         case .glass: return "Glass"
         case .prism: return "Prism"
         case .mu: return "Mu"
+        case .stained: return "Stained"
+        case .ink: return "Ink"
         }
     }
 
@@ -66,6 +77,8 @@ enum PanelBackground: String, CaseIterable, Identifiable {
             return "A clear lens that bends what’s behind it, with the music split into a spectrum along its lip."
         case .mu:
             return "Prism, pared down: a thinner, polished pane, its rim in the cover’s colours."
+        case .stained: return "Coloured glass, in the album’s colours all the way through."
+        case .ink: return "Black at the notch, dissolving into bare glass at the bottom."
         }
     }
 

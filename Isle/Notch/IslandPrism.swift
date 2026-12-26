@@ -1179,6 +1179,8 @@ extension IslandPrism {
         /// The light reflected in the pane at its brightest, as white
         /// (`PrismGloss`); 0 for none.
         var gloss: Double = 0
+        /// The light and colour are a theme's own rather than Mu's.
+        var theme: GlassTheme?
         static let prism = Look(
             lip: IslandPrism.lip, sideLip: IslandPrism.sideLip, rim: IslandPrism.rim, rimFeather: IslandPrism.rimFeather,
             bottomCornerRadius: IslandPrism.bottomCornerRadius, horizonFeather: IslandPrism.horizonFeather,

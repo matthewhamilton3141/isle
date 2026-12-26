@@ -3035,6 +3035,10 @@ camera is the one thing they share: Matthew asked for Mu's in Prism too
 (2026-12-26), in place of a black fade 85pt wide. Off the notch Prism stays
 clear to its top.
 
+Stained and Ink are Mu's pane with other light: coloured glass in the cover's
+colours, and black at the notch dissolving to bare glass. Matthew kept them out
+of five drafts; each is a case of `GlassTheme`.
+
 The shine follows two pictures Matthew sent: a crystal ("make it like less
 intense") for the double rim, and iridescent folded glass ("not a ribbon
 specifically, but like that effect") for the colour. The colour is on the
