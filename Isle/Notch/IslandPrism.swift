@@ -1190,16 +1190,17 @@ extension IslandPrism {
         /// iridescent folded glass ("not a ribbon specifically, but like that
         /// effect") for the colour on it. The pane itself stays clear: with
         /// the colour and its folds inside too, "the inside looks really
-        /// weird", but the rim "looks so clean". A deep cap, so what is
-        /// behind doesn't show as grain, and a soft reflection over it.
+        /// weird", but the rim "looks so clean". About as clear as
+        /// Prism, with a soft reflection over it: a deeper cap hid what is
+        /// behind altogether ("a little more clear like prism").
         /// No bar, no frost behind the content and no colour in the corners
         /// alone: Matthew has turned each of those down.
         static let mu = Look(
             lip: 6, sideLip: 6, rim: 10, rimFeather: 5,
             bottomCornerRadius: 27, horizonFeather: 12,
             edgeTint: 0.07, lipTint: 0.03,
-            cap: 0.22, capStrength: 0.92, scrim: 0.08,
-            spreadAcross: 10, spreadDown: 3, edgeLight: 1, gloss: 0.24)
+            cap: 0.30, capStrength: 0.82, scrim: 0.08,
+            spreadAcross: 10, spreadDown: 3, edgeLight: 1, gloss: 0.15)
 
         /// What pure white behind the content comes out as, 0 to 1, where
         /// the reflection is brightest.

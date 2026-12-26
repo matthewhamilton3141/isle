@@ -527,13 +527,15 @@ struct PrismEdgeLight: View {
     }
 }
 
-/// The reflection in Mu's pane: soft light from above lying on polished
-/// glass, the glass deeper away from it, and a little of the cover's colour
-/// coming back off the far corner. No edge anywhere: it was a sheen that
-/// stopped at a curve, and before that straight stripes, and Matthew wanted
-/// neither ("right idea, but i dont like the whole line thing"). Drawn over
-/// the cap and under the camera's black and everything the panel shows. It
-/// slides into place as the panel opens (`progress`), then rests.
+/// The reflection in Mu's pane: soft light coming up from the bottom of
+/// polished glass, in the cover's colour where there is one, and the glass
+/// deeper toward the top. The top is where the camera is, and light beside
+/// it made its black stand out ("the bright should come from like the
+/// bottom, it contrasts heavily with the camera border"). No edge anywhere:
+/// Matthew turned down straight stripes, and then a sheen that stopped at a
+/// curve ("i dont like the whole line thing"). Drawn over the cap and under
+/// the camera's black and everything the panel shows. It slides into place
+/// as the panel opens (`progress`), then rests.
 struct PrismGloss: View {
     /// The light at its brightest, as white.
     var strength: Double
@@ -546,14 +548,16 @@ struct PrismGloss: View {
             let w = proxy.size.width, h = proxy.size.height
             let turn = min(progress, 1.2) - 1
             ZStack {
-                LinearGradient(colors: [.clear, .black.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                if let color = colors.first {
-                    pool(color, 0.26, width: w * 0.9, height: h * 1.5)
-                        .position(x: w * (0.98 + turn), y: h * 1.08)
+                LinearGradient(stops: [.init(color: .black.opacity(0.30), location: 0), .init(color: .black.opacity(0.12), location: 0.32), .init(color: .clear, location: 0.7)],
+                               startPoint: .top, endPoint: .bottom)
+                if let near = colors.first, let far = colors.last {
+                    pool(far, strength * 0.9, width: w * 1.1, height: h * 1.5)
+                        .position(x: w * (0.14 + turn), y: h * 1.1)
+                    pool(near, strength * 0.9, width: w * 1.1, height: h * 1.5)
+                        .position(x: w * (0.86 + turn), y: h * 1.1)
                 }
-                pool(.white, strength, width: w * 1.25, height: h * 1.7)
-                    .rotationEffect(.degrees(-9))
-                    .position(x: w * (0.30 + turn), y: h * 0.06)
+                pool(.white, colors.isEmpty ? strength : strength * 0.4, width: w * 1.4, height: h * 1.5)
+                    .position(x: w * (0.5 + turn), y: h * 1.08)
             }
             .frame(width: w, height: h)
             .clipped()
