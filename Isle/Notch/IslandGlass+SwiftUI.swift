@@ -155,7 +155,13 @@ private struct IslandGlassBlend: View, Animatable {
                 if look.edgeLight > 0, background.isLens {
                     // The open panel's on the notch, where the closed island
                     // is black; the capsule's too, off it.
-                    PrismEdgeLight(shape: shape, colors: edgeColors, opacity: look.edgeLight, lift: lift, progress: max(progress, lift))
+                    Group {
+                        if let draft = look.draft {
+                            GlassDraftEdge(draft: draft, shape: shape, colors: edgeColors, lift: lift, progress: max(progress, lift))
+                        } else {
+                            PrismEdgeLight(shape: shape, colors: edgeColors, opacity: look.edgeLight, lift: lift, progress: max(progress, lift))
+                        }
+                    }
                         .opacity(max(IslandGlass.openOnlyOpacity(progress: progress), lift))
                 }
             }
@@ -188,7 +194,9 @@ private struct IslandGlassBlend: View, Animatable {
                 if background.isLens {
                     PrismShade(look: look)
                     PrismCap(look: look)
-                    if look.gloss > 0 {
+                    if let draft = look.draft {
+                        GlassDraftPane(draft: draft, colors: edgeColors, progress: max(progress, lift), lift: lift)
+                    } else if look.gloss > 0 {
                         PrismGloss(strength: look.gloss, colors: edgeColors, progress: max(progress, lift))
                     }
                     if let look = IslandPrism.bandLook {

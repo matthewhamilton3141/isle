@@ -1189,6 +1189,8 @@ extension IslandPrism {
         /// fade the camera's own shape read as a smudge round it however it
         /// was tuned ("looks cheap and low quality"); this has no shape.
         var meltsNotch = false
+        /// Drawn as one of the drafts.
+        var draft: GlassDraft?
 
         static let prism = Look(
             lip: IslandPrism.lip, sideLip: IslandPrism.sideLip, rim: IslandPrism.rim, rimFeather: IslandPrism.rimFeather,

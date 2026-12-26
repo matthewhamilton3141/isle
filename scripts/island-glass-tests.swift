@@ -35,11 +35,11 @@ do {
     for b in PanelBackground.allCases {
         check(PanelBackground.stored(b.rawValue) == b, "\(b.rawValue) round-trips")
     }
-    check(PanelBackground.allCases == [.black, .glass, .prism, .mu], "picker order: Black, Glass, Prism, Mu")
+    check(PanelBackground.allCases == [.black, .glass, .prism, .mu, .slab, .stained, .ink, .ember, .halo], "picker order: Black, Glass, Prism, Mu, then the drafts")
     check(!PanelBackground.black.isGlass, "Black isn't glass")
-    check(PanelBackground.allCases.filter(\.isGlass) == [.glass, .prism, .mu], "the others are glass")
-    check(PanelBackground.allCases.filter(\.isLens) == [.prism, .mu], "Prism and Mu are lenses")
-    check(Set(PanelBackground.allCases.map(\.title)).count == 4, "titles distinct")
+    check(PanelBackground.allCases.filter(\.isGlass) == [.glass, .prism, .mu, .slab, .stained, .ink, .ember, .halo], "the others are glass")
+    check(PanelBackground.allCases.filter(\.isLens) == [.prism, .mu, .slab, .stained, .ink, .ember, .halo], "Prism, Mu and the drafts are lenses")
+    check(Set(PanelBackground.allCases.map(\.title)).count == 9, "titles distinct")
     check(PanelBackground.stored("prism") == .prism, "Prism is stored as \"prism\"")
     check(PanelBackground.allCases.filter(\.growsNotchGlow) == [.glass], "the notch glow is Glass's alone")
     check(PanelBackground.stored("glassNotchFade") == .black && PanelBackground.stored("glassNotchGlow") == .black, "unshipped interim values read as Black")

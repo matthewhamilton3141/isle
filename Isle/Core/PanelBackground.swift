@@ -33,6 +33,9 @@ enum PanelBackground: String, CaseIterable, Identifiable {
     /// a reflection in it and the cover's colours along its rim
     /// (`IslandPrism.Look.mu`). Nothing of Prism's changes with it.
     case mu
+    /// Five drafts to pick from (Matthew, 2026-12-26): see
+    /// `GlassDraft`. The ones not picked go.
+    case slab, stained, ink, ember, halo
 
     var id: String { rawValue }
 
@@ -40,7 +43,10 @@ enum PanelBackground: String, CaseIterable, Identifiable {
     var isGlass: Bool { self != .black }
 
     /// Whether that glass is a lens: Prism, and Mu.
-    var isLens: Bool { self == .prism || self == .mu }
+    var isLens: Bool { self != .black && self != .glass }
+
+    /// The draft it is, if it's one.
+    var draft: GlassDraft? { GlassDraft(rawValue: rawValue) }
 
     /// Whether the "Glow from the notch" setting means anything here: only
     /// Glass has a camera cutout biting into frosted glass for a glow to
@@ -53,6 +59,7 @@ enum PanelBackground: String, CaseIterable, Identifiable {
         case .glass: return "Glass"
         case .prism: return "Prism"
         case .mu: return "Mu"
+        case .slab, .stained, .ink, .ember, .halo: return "Draft: " + rawValue.capitalized
         }
     }
 
@@ -66,6 +73,11 @@ enum PanelBackground: String, CaseIterable, Identifiable {
             return "A clear lens that bends what’s behind it, with the music split into a spectrum along its lip."
         case .mu:
             return "Prism, pared down: a thinner, polished pane, its rim in the cover’s colours."
+        case .slab: return "A thick block of clear glass with a bevelled edge that really bends what’s behind it."
+        case .stained: return "Coloured glass, in the album’s colours all the way through."
+        case .ink: return "Black at the notch, dissolving into bare glass at the bottom."
+        case .ember: return "Dark smoked glass, lit from underneath in the album’s colours."
+        case .halo: return "Clear glass with a rim like a soap film."
         }
     }
 

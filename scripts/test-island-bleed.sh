@@ -14,6 +14,7 @@ export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer
 xcrun swiftc -swift-version 5 -O -target arm64-apple-macos14.0 \
   $ROOT/Isle/Notch/IslandBleed.swift \
   $ROOT/Isle/Notch/IslandPrism.swift \
+  $ROOT/Isle/Notch/GlassDraft.swift \
   $ROOT/Isle/Notch/IslandGlass.swift \
   $ROOT/Isle/Notch/IslandFloat.swift \
   $ROOT/Isle/Notch/IslandMotion.swift \
