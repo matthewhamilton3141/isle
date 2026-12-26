@@ -78,7 +78,8 @@ final class IslandBleedDriver {
                 c = floor >= 1 ? 0 : max(0, (c - floor) / (1 - floor))
             }
         }
-        publish(IslandBleed.stain(scene, distance: IslandBleed.distance(closeness: c)))
+        publish(IslandBleed.stain(scene, distance: IslandBleed.distance(closeness: c),
+                                  look: presentation.content.panelBackground.look))
     }
 
     /// Stops following. `drain`: the island was put down away from the

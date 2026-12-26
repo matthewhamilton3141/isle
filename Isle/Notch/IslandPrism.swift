@@ -1165,9 +1165,12 @@ extension IslandPrism {
         var scrim: Double
         var spreadAcross: CGFloat
         var spreadDown: CGFloat
-        /// How strong the line of the cover's colours along the edge is;
-        /// 0 for none.
+        /// How strong the light along the edge is (`PrismEdgeLight`); 0 for
+        /// none.
         var edgeLight: Double
+        /// The reflection lying across the glass at its brightest, as white
+        /// (`PrismSheen`); 0 for none.
+        var sheen: Double = 0
 
         static let prism = Look(
             lip: IslandPrism.lip, sideLip: IslandPrism.sideLip, rim: IslandPrism.rim, rimFeather: IslandPrism.rimFeather,
@@ -1176,22 +1179,24 @@ extension IslandPrism {
             cap: IslandPrism.cap, capStrength: IslandPrism.capStrength, scrim: IslandPrism.scrim,
             spreadAcross: IslandPrism.spreadAcross, spreadDown: IslandPrism.spreadDown, edgeLight: 0)
 
-        /// Mu. Everything here is a first try, to be tuned by eye: half
-        /// Prism's border, a lighter shade under a cap that still keeps
-        /// white text at 4.5 to 1 over a white window, and two thirds of
-        /// its black round the camera. No bar, no frost behind the content
-        /// and no colour in the corners alone: Matthew has turned each of
-        /// those down.
+        /// Mu: half Prism's border, a lighter shade under a cap that still
+        /// keeps white text at 4.5 to 1 over a white window, reflection and
+        /// all, and little more than a third of its black round the camera
+        /// ("i need the shadow around the notch to be less", 2026-12-25).
+        /// Then the shine: light along the edge and a reflection across the
+        /// pane. No bar, no frost behind the content and no colour in the
+        /// corners alone: Matthew has turned each of those down.
         static let mu = Look(
             lip: 6, sideLip: 6, rim: 10, rimFeather: 5,
             bottomCornerRadius: 27, horizonFeather: 12,
             edgeTint: 0.07, lipTint: 0.03,
-            cap: 0.34, capStrength: 0.78, scrim: 0.08,
-            spreadAcross: 56, spreadDown: 16, edgeLight: 0.7)
+            cap: 0.28, capStrength: 0.78, scrim: 0.08,
+            spreadAcross: 32, spreadDown: 10, edgeLight: 1, sheen: 0.13)
 
         /// What pure white behind the content comes out as, 0 to 1.
         var lightest: Double {
-            (capStrength * cap + (1 - capStrength)) * (1 - edgeTint) * (1 - scrim)
+            let glass = (capStrength * cap + (1 - capStrength)) * (1 - edgeTint)
+            return (glass + (1 - glass) * sheen) * (1 - scrim)
         }
     }
 }

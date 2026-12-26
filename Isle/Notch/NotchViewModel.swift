@@ -603,6 +603,9 @@ final class NotchViewModel: ObservableObject {
         artworkPalette ?? settings.claudeAccentPalette
     }
 
+    /// The palette is a cover's rather than the accent's.
+    var hasCoverColours: Bool { artworkPalette != nil }
+
     /// The palette Prism draws from. It had a picker of its own while the
     /// other modes' averaged a cover's colour away; now there is one picker
     /// and this is `palette`.
@@ -4724,6 +4727,7 @@ extension NotchViewModel {
     /// player's report would land, without a player.
     func applyPreviewMedia(_ model: MediaPlaybackModel) {
         media = model
+        artworkPalette = model.artwork.map { ArtworkColors.palette(from: $0) }
     }
 }
 #endif

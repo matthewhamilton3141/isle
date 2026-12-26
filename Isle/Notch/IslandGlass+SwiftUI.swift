@@ -60,7 +60,7 @@ struct IslandGlassFill: View {
     var ribbon: PrismRibbonInput? = nil
     /// Whether the island is off its notch — the lift's target, 1 or 0.
     var floating: Bool = false
-    /// The cover's colours, for Mu's edge.
+    /// The cover's colours, for Mu's edge; none without a cover.
     var edgeColors: [Color] = []
 
     var body: some View {
@@ -152,10 +152,10 @@ private struct IslandGlassBlend: View, Animatable {
                     IslandRim(shape: shape, opacity: IslandFloat.glassRimOpacity)
                         .opacity(lift)
                 }
-                if look.edgeLight > 0, background.isLens, !edgeColors.isEmpty {
+                if look.edgeLight > 0, background.isLens {
                     // The open panel's on the notch, where the closed island
                     // is black; the capsule's too, off it.
-                    PrismEdgeLight(shape: shape, colors: edgeColors, opacity: look.edgeLight, lift: lift)
+                    PrismEdgeLight(shape: shape, colors: edgeColors, opacity: look.edgeLight, lift: lift, progress: max(progress, lift))
                         .opacity(max(IslandGlass.openOnlyOpacity(progress: progress), lift))
                 }
             }
@@ -188,6 +188,9 @@ private struct IslandGlassBlend: View, Animatable {
                 if background.isLens {
                     PrismShade(look: look)
                     PrismCap(look: look)
+                    if look.sheen > 0 {
+                        PrismSheen(strength: look.sheen, progress: max(progress, lift))
+                    }
                     if let look = IslandPrism.bandLook {
                         PrismBand(look: look, housing: notch, shift: housingShift, lift: lift)
                     } else {

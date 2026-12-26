@@ -432,12 +432,18 @@ struct PrismPaneInsets: Equatable {
     }
 }
 
-// MARK: - Mu's edge
+// MARK: - Mu's shine
 
-/// A thin line of the cover's own colours just inside the outline, one into
-/// the next from wall to wall: Mu's edge. The same all along, corners
-/// included, and still: light in the glass, not a reflection of anything.
-/// With no cover it's the grey the rest of the island uses then.
+/// Light caught along the glass's edge: a thin bright line just inside the
+/// outline and a soft bloom in the glass behind it, strongest in two places
+/// along the way and never gone between them. White, washed with the
+/// cover's own colours when there is one (`colors`); with none it is light
+/// and nothing else, whatever the accent is, since an accent as muted as
+/// slate made it a grey line (Matthew, 2026-12-25).
+///
+/// The bright places slide along as the panel opens, as a reflection does
+/// when glass turns: they follow the open itself (`progress`), so nothing
+/// runs once it's open.
 ///
 /// On the notch it fades out toward the top, where the panel hangs from the
 /// screen and has no edge.
@@ -447,19 +453,81 @@ struct PrismEdgeLight: View {
     var opacity: Double
     /// How far off the notch the island is, 0 to 1.
     var lift: Double
+    /// How far open it is; past 1 on the spring's overshoot.
+    var progress: Double = 1
 
     var body: some View {
-        shape
-            .stroke(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing), lineWidth: 2)
-            .clipShape(shape)
-            .mask {
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [.white.opacity(lift), .white], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 70)
-                    Color.white
-                }
+        ZStack {
+            shape.stroke(wash, lineWidth: 12)
+                .blur(radius: 3.5)
+                .opacity(0.5)
+                .mask { glints(rest: 0.25) }
+            shape.stroke(wash, lineWidth: 2.4)
+                .mask { glints(rest: 0.42) }
+            shape.stroke(.white, lineWidth: 1.6)
+                .mask { glints(rest: 0.06) }
+                .opacity(0.9)
+        }
+        .clipShape(shape)
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.white.opacity(lift), .white], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 70)
+                Color.white
             }
-            .opacity(opacity)
-            .allowsHitTesting(false)
+        }
+        .opacity(opacity)
+        .allowsHitTesting(false)
+    }
+
+    private var wash: LinearGradient {
+        LinearGradient(colors: colors.isEmpty ? [.white.opacity(0.75)] : colors, startPoint: .leading, endPoint: .trailing)
+    }
+
+    /// Where the light falls, left to right: `rest` between the two bright
+    /// places.
+    private func glints(rest: Double) -> some View {
+        let turn = (min(progress, 1.2) - 1) * 0.9
+        let stops = (0...24).map { i -> Gradient.Stop in
+            let x = Double(i) / 24
+            func glint(_ at: Double, _ width: Double) -> Double { exp(-pow((x - at - turn) / width, 2)) }
+            return .init(color: .white.opacity(rest + (1 - rest) * min(glint(0.24, 0.17) + 0.7 * glint(0.86, 0.1), 1)), location: x)
+        }
+        return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
+    }
+}
+
+/// What the glass reflects: two slanted bands of faint light across the
+/// pane, a broad one and a slim one beside it. Drawn with the glass, under
+/// the camera's black and everything the panel shows. They slide into place
+/// as the panel opens, as the edge's light does.
+struct PrismSheen: View {
+    var strength: Double
+    var progress: Double = 1
+
+    var body: some View {
+        GeometryReader { proxy in
+            let w = proxy.size.width, h = proxy.size.height
+            let slant = h * 0.55
+            ZStack(alignment: .topLeading) {
+                band(from: 0.12, to: 0.40, width: w, height: h, slant: slant, strength: strength)
+                band(from: 0.435, to: 0.475, width: w, height: h, slant: slant, strength: strength * 0.7)
+            }
+            .offset(x: (min(progress, 1.2) - 1) * w * 0.7)
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// Brightest at the top and along its leading edge.
+    private func band(from: Double, to: Double, width w: CGFloat, height h: CGFloat, slant: CGFloat, strength: Double) -> some View {
+        Path { p in
+            p.move(to: CGPoint(x: w * from + slant, y: 0))
+            p.addLine(to: CGPoint(x: w * to + slant, y: 0))
+            p.addLine(to: CGPoint(x: w * to, y: h))
+            p.addLine(to: CGPoint(x: w * from, y: h))
+            p.closeSubpath()
+        }
+        .fill(LinearGradient(colors: [.white.opacity(strength), .white.opacity(strength * 0.35)], startPoint: .top, endPoint: .bottom))
+        .blur(radius: 1.2)
     }
 }
