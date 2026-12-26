@@ -278,10 +278,10 @@ enum IslandFloat {
     /// The outline's corners off the notch: no flare (`top`), and the same
     /// roundness above (`crown`) as below. Closed, a capsule's: half the
     /// height, whichever of the capsule and the bead it is.
-    static func corners(open: Bool, prism: Bool, closedHeight: CGFloat) -> (top: CGFloat, bottom: CGFloat, crown: CGFloat) {
+    static func corners(open: Bool, prism: Bool, closedHeight: CGFloat, look: IslandPrism.Look = .prism) -> (top: CGFloat, bottom: CGFloat, crown: CGFloat) {
         guard open else { return (0, closedHeight / 2, closedHeight / 2) }
         return prism
-            ? (0, IslandPrism.bottomCornerRadius, prismCrownRadius)
+            ? (0, look.bottomCornerRadius, look == .prism ? prismCrownRadius : look.bottomCornerRadius)
             : (0, cornerRadius, cornerRadius)
     }
 
@@ -348,17 +348,17 @@ enum IslandFloat {
     /// The radius of the open pane's bottom corners (as on the notch).
     static let prismPaneRadius: CGFloat = 18
 
-    static func prismPane(progress: Double, closedHeight: CGFloat) -> PrismPane {
+    static func prismPane(progress: Double, closedHeight: CGFloat, look: IslandPrism.Look = .prism) -> PrismPane {
         let p = CGFloat(min(max(progress, 0), 1))
         func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * p }
         let closedRadius = max(closedHeight / 2 - prismPillRim, 0)
         return PrismPane(
             top: mix(prismPillRim, prismTopRim),
-            side: mix(prismPillRim, IslandPrism.rim),
-            bottom: mix(prismPillRim, IslandPrism.lip),
-            topRadius: mix(closedRadius, max(prismCrownRadius - IslandPrism.rim, 0)),
+            side: mix(prismPillRim, look.rim),
+            bottom: mix(prismPillRim, look.lip),
+            topRadius: mix(closedRadius, max((look == .prism ? prismCrownRadius : look.bottomCornerRadius) - look.rim, 0)),
             bottomRadius: mix(closedRadius, prismPaneRadius),
-            feather: mix(prismPillFeather, IslandPrism.rimFeather)
+            feather: mix(prismPillFeather, look.rimFeather)
         )
     }
 }

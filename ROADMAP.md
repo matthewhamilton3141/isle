@@ -3008,6 +3008,13 @@ still being typed in, and macOS waited on its text input session. It now lets
 go of the keys first. The freeze needs real keyboard focus, so the test
 (`scripts/test-reply-toggle.sh`) checks the order, not the freeze.
 
+## Mu · experiment (`feature/mu`)
+
+A fourth background beside Prism: half its border, clearer glass, a third less
+black round the camera, and a thin line of the cover's colours along the edge.
+What differs is one struct, `IslandPrism.Look`; Prism keeps its own numbers, and
+a test holds it to them.
+
 ## Parked — pending research
 
 ### Scheduled Prompts

@@ -37,7 +37,7 @@ enum IslandGlass {
         switch background {
         case .black: return 0
         case .glass: return glassTint
-        case .prism: return IslandPrism.lipTint
+        case .prism, .mu: return background.look.lipTint
         }
     }
 
@@ -252,4 +252,10 @@ enum IslandGlass {
         let o = min(max(opacity, 0), 1)
         return o + (1 - o) * secondaryLift
     }
+}
+
+extension PanelBackground {
+    /// The lens this mode is drawn with. Prism's for the modes with none,
+    /// which never ask.
+    var look: IslandPrism.Look { self == .mu ? .mu : .prism }
 }

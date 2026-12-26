@@ -389,7 +389,8 @@ enum IslandPrism {
 
     /// The spread black at a point: `x` from the housing's centre line, `y`
     /// from the top of the screen.
-    static func spreadAlpha(x: CGFloat, y: CGFloat, housing: CGSize) -> Double {
+    static func spreadAlpha(x: CGFloat, y: CGFloat, housing: CGSize, look: Look = .prism) -> Double {
+        let spreadAcross = look.spreadAcross, spreadDown = look.spreadDown
         let half = housing.width / 2 + spreadSide
         let foot = housing.height + spreadFoot
         let r = max(min(notchCornerRadius, half, foot), 0)
@@ -414,14 +415,14 @@ enum IslandPrism {
 
     /// The box the spread black occupies, anchored top-centre on the
     /// housing.
-    static func spreadExtent(housing: CGSize) -> CGSize {
-        CGSize(width: housing.width + 2 * (spreadSide + spreadAcross),
-               height: housing.height + spreadFoot + spreadDown)
+    static func spreadExtent(housing: CGSize, look: Look = .prism) -> CGSize {
+        CGSize(width: housing.width + 2 * (spreadSide + look.spreadAcross),
+               height: housing.height + spreadFoot + look.spreadDown)
     }
 
     /// `spreadAlpha` over its extent at `scale`, as `notchMask` is.
-    static func spreadMask(housing: CGSize, scale: CGFloat) -> (width: Int, height: Int, alpha: [UInt8]) {
-        let extent = spreadExtent(housing: housing)
+    static func spreadMask(housing: CGSize, scale: CGFloat, look: Look = .prism) -> (width: Int, height: Int, alpha: [UInt8]) {
+        let extent = spreadExtent(housing: housing, look: look)
         let w = max(Int((extent.width * scale).rounded(.up)), 1)
         let h = max(Int((extent.height * scale).rounded(.up)), 1)
         var alpha = [UInt8](repeating: 0, count: w * h)
@@ -429,7 +430,7 @@ enum IslandPrism {
             let y = (CGFloat(row) + 0.5) / scale
             for col in 0..<w {
                 let x = (CGFloat(col) + 0.5) / scale - extent.width / 2
-                alpha[row * w + col] = UInt8((spreadAlpha(x: x, y: y, housing: housing) * 255).rounded())
+                alpha[row * w + col] = UInt8((spreadAlpha(x: x, y: y, housing: housing, look: look) * 255).rounded())
             }
         }
         return (w, h, alpha)
@@ -725,11 +726,11 @@ enum IslandPrism {
     }
 
     /// The horizon as (location, alpha) stops, top to bottom.
-    static func horizonStops() -> [(location: Double, alpha: Double)] {
+    static func horizonStops(_ look: Look = .prism) -> [(location: Double, alpha: Double)] {
         let n = 8
         return (0...n).map {
             let t = Double($0) / Double(n)
-            return (t, edgeTint + (lipTint - edgeTint) * IslandGlass.ease(t))
+            return (t, look.edgeTint + (look.lipTint - look.edgeTint) * IslandGlass.ease(t))
         }
     }
 
@@ -1143,4 +1144,54 @@ enum IslandPrism {
     /// How long the ribbon takes to turn from one set of colours to the
     /// next, as a time constant in seconds.
     static let colorTurn: Double = 0.18
+}
+
+// MARK: - The two lenses
+
+extension IslandPrism {
+    /// What differs between the modes drawn as a lens. Prism's are the
+    /// constants above, each explained there.
+    struct Look: Equatable {
+        var lip: CGFloat
+        var sideLip: CGFloat
+        var rim: CGFloat
+        var rimFeather: CGFloat
+        var bottomCornerRadius: CGFloat
+        var horizonFeather: CGFloat
+        var edgeTint: Double
+        var lipTint: Double
+        var cap: Double
+        var capStrength: Double
+        var scrim: Double
+        var spreadAcross: CGFloat
+        var spreadDown: CGFloat
+        /// How strong the line of the cover's colours along the edge is;
+        /// 0 for none.
+        var edgeLight: Double
+
+        static let prism = Look(
+            lip: IslandPrism.lip, sideLip: IslandPrism.sideLip, rim: IslandPrism.rim, rimFeather: IslandPrism.rimFeather,
+            bottomCornerRadius: IslandPrism.bottomCornerRadius, horizonFeather: IslandPrism.horizonFeather,
+            edgeTint: IslandPrism.edgeTint, lipTint: IslandPrism.lipTint,
+            cap: IslandPrism.cap, capStrength: IslandPrism.capStrength, scrim: IslandPrism.scrim,
+            spreadAcross: IslandPrism.spreadAcross, spreadDown: IslandPrism.spreadDown, edgeLight: 0)
+
+        /// Mu. Everything here is a first try, to be tuned by eye: half
+        /// Prism's border, a lighter shade under a cap that still keeps
+        /// white text at 4.5 to 1 over a white window, and two thirds of
+        /// its black round the camera. No bar, no frost behind the content
+        /// and no colour in the corners alone: Matthew has turned each of
+        /// those down.
+        static let mu = Look(
+            lip: 6, sideLip: 6, rim: 10, rimFeather: 5,
+            bottomCornerRadius: 27, horizonFeather: 12,
+            edgeTint: 0.07, lipTint: 0.03,
+            cap: 0.34, capStrength: 0.78, scrim: 0.08,
+            spreadAcross: 56, spreadDown: 16, edgeLight: 0.7)
+
+        /// What pure white behind the content comes out as, 0 to 1.
+        var lightest: Double {
+            (capStrength * cap + (1 - capStrength)) * (1 - edgeTint) * (1 - scrim)
+        }
+    }
 }

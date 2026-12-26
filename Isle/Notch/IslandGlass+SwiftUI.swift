@@ -60,6 +60,8 @@ struct IslandGlassFill: View {
     var ribbon: PrismRibbonInput? = nil
     /// Whether the island is off its notch — the lift's target, 1 or 0.
     var floating: Bool = false
+    /// The cover's colours, for Mu's edge.
+    var edgeColors: [Color] = []
 
     var body: some View {
         IslandGlassBlend(
@@ -70,7 +72,8 @@ struct IslandGlassFill: View {
             housing: housing,
             housingShift: housingShift,
             notch: notch,
-            ribbon: ribbon
+            ribbon: ribbon,
+            edgeColors: edgeColors
         )
         // The blend runs on the width's spring during a collapse — the
         // channel `expandProgress`, and so the content's fade, read off —
@@ -94,8 +97,11 @@ private struct IslandGlassBlend: View, Animatable {
     var housingShift: CGFloat
     var notch: CGSize?
     var ribbon: PrismRibbonInput?
+    var edgeColors: [Color]
 
     @Environment(\.islandGlassLayer) private var layer
+
+    private var look: IslandPrism.Look { background.look }
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(progress, lift) }
@@ -125,13 +131,13 @@ private struct IslandGlassBlend: View, Animatable {
                     .overlay(alignment: .top) {
                         // Glass's tint. Prism's shade is drawn with the
                         // material, under its ribbon (`material`).
-                        if layer != .materialOnly, background != .prism {
+                        if layer != .materialOnly, !background.isLens {
                             Color.black.opacity(IslandGlass.tint(for: background))
                         }
                     }
                     .overlay(alignment: .top) {
-                        if background == .prism, layer != .materialOnly {
-                            PrismLens(shape: shape, pane: pane)
+                        if background.isLens, layer != .materialOnly {
+                            PrismLens(shape: shape, look: look, pane: pane)
                         }
                     }
                     .transition(.identity)
@@ -146,6 +152,12 @@ private struct IslandGlassBlend: View, Animatable {
                     IslandRim(shape: shape, opacity: IslandFloat.glassRimOpacity)
                         .opacity(lift)
                 }
+                if look.edgeLight > 0, background.isLens, !edgeColors.isEmpty {
+                    // The open panel's on the notch, where the closed island
+                    // is black; the capsule's too, off it.
+                    PrismEdgeLight(shape: shape, colors: edgeColors, opacity: look.edgeLight, lift: lift)
+                        .opacity(max(IslandGlass.openOnlyOpacity(progress: progress), lift))
+                }
             }
         }
     }
@@ -159,11 +171,11 @@ private struct IslandGlassBlend: View, Animatable {
         } else {
             IslandGlassMaterial(
                 shape: shape,
-                clear: background == .prism,
-                lens: background == .prism,
+                clear: background.isLens,
+                lens: background.isLens,
                 // On the notch the lens has no top edge to show: it hangs
                 // from the screen's. Off it, it has one like any other.
-                rise: background == .prism ? IslandPrism.topRise * CGFloat(1 - min(max(lift, 0), 1)) : 0
+                rise: background.isLens ? IslandPrism.topRise * CGFloat(1 - min(max(lift, 0), 1)) : 0
             )
             .overlay(alignment: .top) {
                 // Prism's shade, frost and ribbon, in the material's own
@@ -173,13 +185,13 @@ private struct IslandGlassBlend: View, Animatable {
                 // ribbon, a shade dark enough for a bright window took the
                 // colour out of the light. The camera's black over the cap
                 // (`PrismNotchShade` says why).
-                if background == .prism {
-                    PrismShade()
-                    PrismCap()
+                if background.isLens {
+                    PrismShade(look: look)
+                    PrismCap(look: look)
                     if let look = IslandPrism.bandLook {
                         PrismBand(look: look, housing: notch, shift: housingShift, lift: lift)
                     } else {
-                        PrismNotchShade(housing: notch, shift: housingShift, lift: lift, spread: IslandPrism.bandStyle == .spread)
+                        PrismNotchShade(housing: notch, shift: housingShift, lift: lift, spread: IslandPrism.bandStyle == .spread, look: look)
                     }
                     PrismFrost(shape: shape, pane: pane)
                     PrismRibbonStrip(shape: shape, ribbon: ribbon)
@@ -196,9 +208,9 @@ private struct IslandGlassBlend: View, Animatable {
     /// one at this much of the open, or — while the island morphs between
     /// the two — the one part way from the first to the second.
     private var pane: PrismPaneInsets {
-        let docked = PrismPaneInsets.docked
+        let docked = PrismPaneInsets.docked(look)
         guard lift > 0 else { return docked }
-        return docked.mixed(with: PrismPaneInsets(IslandFloat.prismPane(progress: progress, closedHeight: IslandFloat.pillHeight)), by: lift)
+        return docked.mixed(with: PrismPaneInsets(IslandFloat.prismPane(progress: progress, closedHeight: IslandFloat.pillHeight, look: look)), by: lift)
     }
 
     /// The notch glow and the black that blends away on the open.

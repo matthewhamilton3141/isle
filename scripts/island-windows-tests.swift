@@ -251,7 +251,7 @@ func floatingChecks(_ w: NotchWindow, vm: NotchViewModel, island: IslandPresenta
 
         island.setHovering(true)
         spin(1.2)
-        let lips = background == .prism ? (side: IslandPrism.sideLip, bottom: IslandPrism.lip) : (side: 0, bottom: 0)
+        let lips = background.isLens ? (side: background.look.sideLip, bottom: background.look.lip) : (side: 0, bottom: 0)
         let open = CGSize(width: NotchMetrics.expandedSize.width - 2 * flare + 2 * lips.side,
                           height: NotchMetrics.expandedSize.height + lips.bottom + IslandFloat.roof)
         check(reported.panel.size == open, "\(name), open: the docked panel less its flares, and its roof taller", "\(reported.panel) vs \(open)")
