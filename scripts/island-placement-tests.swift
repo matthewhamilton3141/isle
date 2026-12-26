@@ -815,6 +815,33 @@ do {
     let edge = CGPoint(x: 756 + 80, y: 982 - 60)
     check(!bounds.captures(edge) && bounds.holds(edge), "an island already taken back is held a little further out")
     check(!bounds.holds(CGPoint(x: 756 + 85, y: 982)) && !bounds.holds(CGPoint(x: 756, y: 982 - 65)), "but not much")
+    do {
+        func at(_ x: CGFloat, _ down: CGFloat) -> CGPoint { CGPoint(x: 756 + x, y: 982 - down) }
+        /// The changes along a path, one move every 8 ms at `speed`.
+        func changes(_ path: [CGPoint], _ speed: CGFloat) -> [NotchCatch.Change] {
+            var rule = NotchCatch(), time = 0.0, found: [NotchCatch.Change] = []
+            for (a, b) in zip(path, path.dropFirst()) {
+                let steps = max(1, Int(hypot(b.x - a.x, b.y - a.y) / speed / 0.008))
+                for k in 1...steps {
+                    time += 0.008
+                    let q = CGFloat(k) / CGFloat(steps), p = CGPoint(x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q)
+                    if let change = rule.carried(to: p, at: time, mayCatch: true, in: bounds).change { found.append(change) }
+                }
+            }
+            return found
+        }
+        check(changes([at(-400, 30), at(400, 30), at(-400, 30)], 1500).isEmpty, "carried past the notch, it isn't caught")
+        check(changes([at(0, 300), at(0, 10)], 400) == [.caught], "carried to it, it is, once")
+        let edge = (0..<12).map { $0 % 2 == 0 ? at(0, 40) : at(8, 78) }
+        check(changes([at(0, 200)] + edge, 300) == [.caught], "wiggled at the edge, it's caught once and stays")
+        let wide = (0..<12).map { $0 % 2 == 0 ? at(0, 40) : at(0, 110) }
+        check(changes([at(0, 200)] + wide, 300) == [.caught, .freed], "pulled off, it isn't caught again close by")
+        check(changes([at(0, 200), at(0, 20), at(0, 200), at(0, 20)], 300) == [.caught, .freed, .caught], "but is after going well clear")
+        var rule = NotchCatch()
+        _ = rule.carried(to: at(-300, 10), at: 0, mayCatch: true, in: bounds)
+        check(rule.carried(to: at(0, 10), at: 0.05, mayCatch: true, in: bounds).passed, "going by in reach is worth a second look")
+        check(rule.carried(to: at(0, 10), at: 0.13, mayCatch: true, in: bounds).change == .caught, "and stopped there, it's caught")
+    }
     check(!bounds.captures(bounds.resting(CGPoint(x: 756 + 71, y: 982))), "an island put down beside the zone rests outside it")
 }
 

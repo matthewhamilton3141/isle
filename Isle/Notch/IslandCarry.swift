@@ -83,7 +83,23 @@ final class IslandCarry {
 
     /// The notch has taken the island back, and it's drawn there until
     /// it's carried clear again or let go.
-    private var snapped = false
+    private var snapped: Bool { catching.isCaught }
+    private var catching = NotchCatch()
+
+    /// Looks again at an island that went by too fast to be taken, in case
+    /// it stopped there: a pointer at rest sends nothing to say so.
+    private var passRecheck: DispatchWorkItem?
+
+    /// How far the window is behind where it's carried. It comes off the
+    /// notch well away from the pointer, and catches up over a few frames
+    /// rather than jumping there.
+    private var lag: CGPoint = .zero
+    private var lagTimer: Timer?
+    private var carriedFrame: NSRect?
+
+    /// Where a torn face last tapped for being over its main island. Not
+    /// again near there, however often it crosses the edge.
+    private var mergeTap: CGPoint?
 
     private var glide: IslandGlide?
 
@@ -352,7 +368,8 @@ final class IslandCarry {
         grabOffset = CGPoint(x: anchor.x - point.x, y: anchor.y - point.y)
         pillWidth = presentation.scope.isMain ? nil : closedWidth()
         topOffset = .zero
-        snapped = false
+        resetCatch()
+        mergeTap = nil
         // It starts over the island it came off, and has to leave it before
         // that will take it back.
         snapArmed = false
@@ -391,7 +408,7 @@ final class IslandCarry {
         if presentation.placement.isFloating, let drawn = drawnRect() {
             topOffset = presentation.opening.topCentre(of: drawn.size, open: isOpen, pillHeight: IslandFloat.pillHeight)
         }
-        snapped = false
+        resetCatch()
         snapArmed = !bounds.captures(top(of: anchor))
         presentation.detachTrace.complete()
         haptic(.lifted)
@@ -436,29 +453,37 @@ final class IslandCarry {
                 if !over { snapArmed = true }
             } else if over != overMerge {
                 overMerge = over
-                if over { haptic(.snapped) }
+                if over, mergeTap == nil {
+                    mergeTap = point
+                    haptic(.snapped)
+                }
             }
+            if let tapped = mergeTap, !over, hypot(point.x - tapped.x, point.y - tapped.y) > NotchCatch.clear { mergeTap = nil }
             window.slide(to: metrics.frame(for: .floating(anchor: carried(wanted, in: bounds)), opening: presentation.opening))
             return
         }
 
-        if snapped {
-            // On the notch until it's carried clear of it.
-            guard !bounds.holds(top(of: wanted)) else { return }
-            snapped = false
+        if !snapArmed, !bounds.holds(top(of: wanted)) { snapArmed = true }
+        let (change, passed) = catching.carried(to: top(of: wanted), at: ProcessInfo.processInfo.systemUptime, mayCatch: snapArmed, in: bounds)
+        passRecheck?.cancel()
+        passRecheck = nil
+        if passed { lookAgain() }
+
+        if change == .freed {
             cancelGlide()
             let anchor = carried(wanted, in: bounds)
+            let frame = metrics.frame(for: .floating(anchor: anchor), opening: presentation.opening)
             setPlacement(.floating(anchor: anchor))
-            window.slide(to: metrics.frame(for: .floating(anchor: anchor), opening: presentation.opening))
+            if !reduceMotion() { startLag(CGPoint(x: window.frame.minX - frame.minX, y: window.frame.minY - frame.minY)) }
+            follow(frame)
             return
         }
-
-        if !snapArmed {
-            if !bounds.holds(top(of: wanted)) { snapArmed = true }
-        } else if bounds.captures(top(of: wanted)) {
-            // Near enough: the notch takes it, and that's where it's drawn,
-            // as it will be if it's let go here.
-            snapped = true
+        // On the notch until it's pulled off it.
+        if snapped, change == nil { return }
+        if change == .caught {
+            // Near enough, and not on its way past: the notch takes it, and
+            // that's where it's drawn, as it will be if it's let go here.
+            stopLag()
             haptic(.snapped)
             // From here it opens down, centred: its anchor is its top
             // centre, and the grab is kept by that.
@@ -469,7 +494,57 @@ final class IslandCarry {
             move(to: metrics.frame(for: .docked))
             return
         }
-        window.slide(to: metrics.frame(for: .floating(anchor: carried(wanted, in: bounds)), opening: presentation.opening))
+        follow(metrics.frame(for: .floating(anchor: carried(wanted, in: bounds)), opening: presentation.opening))
+    }
+
+    private func resetCatch() {
+        catching = NotchCatch()
+        passRecheck?.cancel()
+        passRecheck = nil
+        stopLag()
+    }
+
+    private func lookAgain() {
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.hold.phase == .carrying else { return }
+                self.passRecheck = nil
+                self.carry(to: self.pointer().location)
+            }
+        }
+        passRecheck = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + NotchCatch.window + 0.02, execute: work)
+    }
+
+    /// Puts the window where it's carried to, less what it has still to
+    /// catch up.
+    private func follow(_ frame: NSRect) {
+        carriedFrame = frame
+        window.slide(to: frame.offsetBy(dx: lag.x.rounded(), dy: lag.y.rounded()))
+    }
+
+    private func startLag(_ from: CGPoint) {
+        stopLag()
+        lag = from
+        var last = ProcessInfo.processInfo.systemUptime
+        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let frame = self.carriedFrame else { return }
+                let now = ProcessInfo.processInfo.systemUptime, keep = exp(-min(now - last, 1.0 / 60) / 0.045)
+                last = now
+                self.lag = CGPoint(x: self.lag.x * keep, y: self.lag.y * keep)
+                if hypot(self.lag.x, self.lag.y) < 0.5 { self.stopLag() }
+                self.follow(frame)
+            }
+        }
+        lagTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stopLag() {
+        lagTimer?.invalidate()
+        lagTimer = nil
+        lag = .zero
     }
 
     private func drop(at point: CGPoint) {
@@ -477,9 +552,11 @@ final class IslandCarry {
             grabOffset = nil
             pillWidth = nil
             topOffset = .zero
-            snapped = false
             overMerge = false
+            resetCatch()
         }
+        passRecheck?.cancel()
+        stopLag()
         guard let grabOffset, let bounds = presentation.metrics?.placementBounds else { return }
         let wanted = Self.anchor(for: point, grabbedBy: grabOffset)
         if !presentation.scope.isMain, !snapArmed || merges(point, top(of: wanted)) {
@@ -653,12 +730,12 @@ final class IslandCarry {
         deadline = nil
         // A carry ends where the controller says, not where it was.
         _ = hold.abandon()
+        resetCatch()
         if let tornOff {
             self.tornOff = nil
             tornOff.release(at: pointer().location)
         }
         grabOffset = nil
-        snapped = false
         presentation.detachTrace.clear()
         cancelGlide()
         bleed.release(drain: false)

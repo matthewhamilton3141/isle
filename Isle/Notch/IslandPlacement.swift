@@ -489,6 +489,11 @@ struct IslandPlacementBounds: Equatable {
                               height: Self.snapReach.height + Self.snapSlack))
     }
 
+    /// `captures`, reaching `slack` further every way.
+    func captures(_ anchor: CGPoint, slack: CGFloat) -> Bool {
+        within(anchor, CGSize(width: Self.snapReach.width + slack, height: Self.snapReach.height + slack))
+    }
+
     private func within(_ anchor: CGPoint, _ reach: CGSize) -> Bool {
         abs(anchor.x - dock.x) <= reach.width && dock.y - anchor.y <= reach.height
     }
@@ -520,5 +525,59 @@ struct IslandPlacementBounds: Equatable {
               !captures(anchor)
         else { return .docked }
         return .floating(anchor: resting(anchor))
+    }
+}
+
+/// Whether the notch has an island that is being carried near it.
+///
+/// It used to take the island wherever it came within reach and let go 14pt
+/// further out, so an island dragged past the notch, or wiggled at the edge
+/// of the zone, went on and off it as fast as the hand moved, jumping and
+/// tapping each time: five taps in a second (Matthew, 2026-12-26: "makes it
+/// like drum (super twitch)"). Now passing by isn't arriving, coming off
+/// takes a pull, and an island that came off has to go well clear before the
+/// notch will have it again.
+struct NotchCatch: Equatable {
+    /// How much further out than the reach it has to be pulled to come off.
+    static let grip: CGFloat = 40
+    /// And how much further out it has to go before it can be caught again.
+    static let clear: CGFloat = 80
+    /// Carried faster than this, in points a second, it's passing.
+    static let passing: CGFloat = 450
+    /// What the speed is measured over.
+    static let window: Double = 0.06
+
+    enum Change: Equatable { case caught, freed }
+
+    private(set) var isCaught = false
+    /// It came off, and hasn't been well clear since.
+    private var spent = false
+    private var trail: [(at: Double, point: CGPoint)] = []
+
+    static func == (a: NotchCatch, b: NotchCatch) -> Bool { a.isCaught == b.isCaught && a.spent == b.spent }
+
+    /// The island is carried to `top` (its top centre) at `time`.
+    /// `mayCatch` is false for one only just taken off, until it's clear.
+    /// `passed` when it's within reach and only its speed kept it off, so
+    /// it's worth looking again once it has stopped.
+    mutating func carried(to top: CGPoint, at time: Double, mayCatch: Bool, in bounds: IslandPlacementBounds) -> (change: Change?, passed: Bool) {
+        trail.removeAll { time - $0.at > Self.window }
+        trail.append((time, top))
+        if isCaught {
+            guard !bounds.captures(top, slack: Self.grip) else { return (nil, false) }
+            isCaught = false
+            spent = true
+            return (.freed, false)
+        }
+        if spent, !bounds.captures(top, slack: Self.clear) { spent = false }
+        guard mayCatch, !spent, bounds.captures(top) else { return (nil, false) }
+        guard speed <= Self.passing else { return (nil, true) }
+        isCaught = true
+        return (.caught, false)
+    }
+
+    private var speed: CGFloat {
+        guard let first = trail.first, let last = trail.last, trail.count > 1 else { return 0 }
+        return hypot(last.point.x - first.point.x, last.point.y - first.point.y) / max(last.at - first.at, 0.004)
     }
 }
