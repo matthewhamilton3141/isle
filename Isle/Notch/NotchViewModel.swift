@@ -180,6 +180,14 @@ final class NotchViewModel: ObservableObject {
     /// See `ClaudeLeftovers`.
     @Published private(set) var claudeLeftovers: ClaudeLeftovers?
 
+    /// The files the island's session changed in its last turn, once that
+    /// has ended. See `ClaudeChanges`.
+    @Published private(set) var claudeChanges: [ClaudeChange] = []
+
+    /// The user has flipped the Done face to them. What's on screen is
+    /// `changesShown`: a request, a new turn or another page comes first.
+    @Published private var changesOpen = false
+
     /// Each session's block as last read, by session id — what tells a new
     /// block from one already announced (see `announceBlocks`).
     private var seenBlocks: [String: String] = [:]
@@ -1454,12 +1462,40 @@ final class NotchViewModel: ObservableObject {
     func showSessionList() {
         guard settings.effectiveMode.showsClaude else { return }
         releasePin()
+        closeChanges()
         sessionListShown = true
         updateReselectTimer(for: claudeState)
         updateSessionHosts()
         // What agent view says now, not when it last changed a file.
         agentsMonitor.cue()
     }
+
+    /// The files there are to look at on the face: after a turn, with
+    /// nothing being asked.
+    var reviewableChanges: [ClaudeChange] {
+        guard pendingRequest == nil, !claudeStateFromAgent else { return [] }
+        switch claudeState {
+        case .done, .idle, .waitingInput: return claudeChanges
+        default: return []
+        }
+    }
+
+    /// The Claude face shows the files rather than the session.
+    var changesShown: Bool {
+        changesOpen && !reviewableChanges.isEmpty && !sessionListShown && !promptShown && composing == nil
+    }
+
+    func showChanges() {
+        guard !reviewableChanges.isEmpty, composing == nil else { return }
+        changesOpen = true
+    }
+
+    func closeChanges() {
+        if changesOpen { changesOpen = false }
+    }
+
+    /// Opens a file from the list. Swapped out by the tests.
+    var openChange: (ClaudeChange) -> Void = { ClaudeChanges.open($0) }
 
     /// Back from the list to the face, on whichever session selection has.
     func closeSessionList() {
@@ -1506,6 +1542,7 @@ final class NotchViewModel: ObservableObject {
             sessionListShown = false
             updateReselectTimer(for: claudeState)
         }
+        closeChanges()
         promptModel.dismissFailure()
         releasePinSoon()
     }
@@ -2193,6 +2230,8 @@ final class NotchViewModel: ObservableObject {
             claudeSubagents = []
             claudeBlock = nil
             claudeLeftovers = nil
+            claudeChanges = []
+            changesOpen = false
             seenBlocks = [:]
             claudeUpdatedAt = nil
         }
@@ -2301,6 +2340,7 @@ final class NotchViewModel: ObservableObject {
             deliveryTask?.cancel()
             deliveryTask = nil
             replyDelivery = .none
+            closeChanges()
         }
         claudeSessionId = status.sessionId
         if claudeStateFromAgent != status.fromAgent { claudeStateFromAgent = status.fromAgent }
@@ -2320,6 +2360,11 @@ final class NotchViewModel: ObservableObject {
         }
         if claudeLeftovers != status.left {
             withAnimation(.easeInOut(duration: 0.22)) { claudeLeftovers = status.left }
+        }
+        if claudeChanges != status.changes {
+            withAnimation(.easeInOut(duration: 0.22)) { claudeChanges = status.changes }
+            // A new turn: its files are another list, opened afresh.
+            if status.changes.isEmpty { closeChanges() }
         }
         // A background session no hook wrote for has no "when" Isle can
         // vouch for: no "… ago" rather than one counted from the read.
@@ -3198,6 +3243,7 @@ final class NotchViewModel: ObservableObject {
     func openPrompt() {
         guard canPrompt, composing == nil, !promptModel.isStarting else { return }
         closeSessionList()
+        closeChanges()
         if expandedPlace != .face(.claude) { selectTab(.claude) }
         promptModel.opened()
         beginCompose(.prompt)
@@ -4660,6 +4706,8 @@ extension NotchViewModel {
         }
         claudeBlock = fixture.blocked
         claudeLeftovers = fixture.left
+        claudeChanges = fixture.changes
+        changesOpen = fixture.changesShown
         if let toast = fixture.toast { pinPreviewToast(toast) }
         if let id = claudeSessionId {
             queuedReplies = fixture.queued.isEmpty ? [:] : [id: fixture.queued.map {

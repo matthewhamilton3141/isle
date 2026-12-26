@@ -90,6 +90,10 @@ struct ClaudeStatus: Equatable {
     /// `session_crons`, as of that Stop. Nil when it left nothing, after the
     /// next prompt, or on an older helper.
     var left: ClaudeLeftovers? = nil
+    /// The files the last turn changed (helper v21), read from beside the
+    /// record once the turn has ended. Empty while it runs, after the next
+    /// prompt, or on an older helper.
+    var changes: [ClaudeChange] = []
     /// The state is Claude Code's own, from `claude agents` (Milestone 21),
     /// rather than this record's: a background session no hook writes for,
     /// or one Claude Code says is blocked after the hooks saw its turn end.
@@ -206,7 +210,13 @@ final class ClaudeStatusWatcher {
             .compactMap { name -> ClaudeStatus? in
                 let url = URL(fileURLWithPath: name, relativeTo: directoryURL)
                 guard url.pathExtension == "json", let data = try? Data(contentsOf: url) else { return nil }
-                return decode(data, fileStem: url.deletingPathExtension().lastPathComponent)
+                guard var status = decode(data, fileStem: url.deletingPathExtension().lastPathComponent) else { return nil }
+                switch status.state {
+                case .done, .idle, .waitingInput:
+                    if let id = status.sessionId { status.changes = ClaudeChanges.read(sessionId: id, sessions: directoryURL) }
+                default: break
+                }
+                return status
             }
             .sorted { ($0.sessionId ?? "") < ($1.sessionId ?? "") }
     }

@@ -106,6 +106,53 @@ BLOCK_DIR="$STATUS_DIR/blocked"
 # StopFailure and the session's end clear it.
 LEFT_DIR="$STATUS_DIR/left"
 
+# The files the session's turn has changed with Claude Code's own edit tools,
+# at changed/<session>.jsonl: a line per finished edit, in order. Not files a
+# command changed: no hook says which those were. Isle reads it once the turn
+# has ended. The next prompt, a new process and the session's end clear it.
+CHANGE_DIR="$STATUS_DIR/changed"
+
+# Adds a finished edit's line: the path as Claude Code escaped it (it never
+# leaves JSON form), the lines added and removed, counted from the patch in
+# the tool's own response, and whether it made the file. A count nothing gave
+# (a notebook has no patch) is null.
+note_change() {
+  local id="${SESSION_ID//[^A-Za-z0-9_-]/}" path patch body ends add=null del=null new=false
+  local str='"([^"\\]|\\.)*"'
+  [ -n "$id" ] || return 0
+  path="$(printf '%s' "$STDIN_JSON" \
+    | LC_ALL=C grep -oE "\"(file_path|notebook_path)\"[[:space:]]*:[[:space:]]*$str" \
+    | head -1 | LC_ALL=C sed -E 's/^"[a-z_]*"[[:space:]]*:[[:space:]]*"//; s/"$//')"
+  [ -n "$path" ] && [ "${#path}" -le 4096 ] || return 0
+  [ "$(printf '%s' "$path" | LC_ALL=C tr -d '\000-\037\177')" = "$path" ] || return 0
+  printf '%s' "$path" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || return 0
+  if printf '%s' "$STDIN_JSON" | LC_ALL=C grep -qE '"structuredPatch"[[:space:]]*:[[:space:]]*\['; then
+    # Every string of every hunk's `lines`, one to a line. The first
+    # character inside the quote says which kind it is.
+    patch="$(printf '%s' "$STDIN_JSON" \
+      | LC_ALL=C grep -oE "\"lines\"[[:space:]]*:[[:space:]]*\[($str[[:space:]]*,?[[:space:]]*)*\]" \
+      | LC_ALL=C sed -E 's/^"lines"//' | LC_ALL=C grep -oE "$str" | cut -c1-2)"
+    add="$(printf '%s\n' "$patch" | grep -c '^"+' || true)"
+    del="$(printf '%s\n' "$patch" | grep -c '^"-' || true)"
+    if printf '%s' "$STDIN_JSON" | LC_ALL=C grep -qE '"type"[[:space:]]*:[[:space:]]*"create"'; then
+      # A new file has no patch: every line of it is new.
+      new=true
+      body="$(printf '%s' "$STDIN_JSON" | LC_ALL=C grep -oE "\"content\"[[:space:]]*:[[:space:]]*$str" \
+        | head -1 | LC_ALL=C sed -E 's/^"content"[[:space:]]*:[[:space:]]*"//; s/"$//')"
+      add=0
+      if [ -n "$body" ]; then
+        ends="$(printf '%s' "$body" | LC_ALL=C grep -oE '\\.' | grep -c '^\\n$' || true)"
+        add=$((ends + 1))
+        # A last line's own newline starts no other. (`\\n` is a backslash
+        # and an n, so the escapes are counted off in pairs.)
+        [ "$(printf '%s' "$body" | LC_ALL=C sed -E 's/\\[^n]//g' | tail -c 2)" != '\n' ] || add=$ends
+      fi
+    fi
+  fi
+  mkdir -p "$CHANGE_DIR"
+  printf '{"path":"%s","add":%s,"del":%s,"new":%s}\n' "$path" "$add" "$del" "$new" >> "$CHANGE_DIR/$id.jsonl"
+}
+
 # This session's leftovers as JSON, in LT_JSON; `null` when there are none.
 # Made JSON-safe when stored.
 left_json() {
@@ -1839,6 +1886,28 @@ elif [ -n "$lt_session" ] && [ -f "$LEFT_DIR/$lt_session.json" ]; then
       rm -f "$LEFT_DIR/$lt_session.json" ;;
     set-state:SessionStart)
       [ "$SOURCE" = compact ] || rm -f "$LEFT_DIR/$lt_session.json" ;;
+  esac
+fi
+
+# What the turn has changed: noted as each edit finishes, before the record
+# is written. A prompt Claude Code wrote itself (a background task's end, a
+# turn continued after a usage limit) carries on the same work and keeps it.
+ch_session="${SESSION_ID//[^A-Za-z0-9_-]/}"
+if [ "$CMD:$HOOK_EVENT" = "set-state:PostToolUse" ]; then
+  case "$ACTION" in
+    Edit|MultiEdit|Write|NotebookEdit) note_change || true ;;
+  esac
+elif [ -n "$ch_session" ] && [ -f "$CHANGE_DIR/$ch_session.jsonl" ]; then
+  case "$CMD:$HOOK_EVENT" in
+    end:*)
+      rm -f "$CHANGE_DIR/$ch_session.jsonl" ;;
+    set-state:UserPromptSubmit)
+      case "$PROMPT" in
+        "<task-notification>"*|"Your claude.ai usage "*"Continue the task you were working on"*) : ;;
+        *) rm -f "$CHANGE_DIR/$ch_session.jsonl" ;;
+      esac ;;
+    set-state:SessionStart)
+      [ "$SOURCE" = compact ] || rm -f "$CHANGE_DIR/$ch_session.jsonl" ;;
   esac
 fi
 

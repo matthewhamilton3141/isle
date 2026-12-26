@@ -186,6 +186,10 @@ and `done` shows a checkmark before settling back. When several sessions are
 live, one needing attention takes precedence over one merely working, regardless
 of the order they were written.
 
+When Claude edits a file, the helper also notes its path and how many lines were
+added and removed, never the text, in `~/.isle/changed/`. The Done face lists
+them. The next prompt clears it.
+
 Liveness does not depend on the hooks firing. Isle also reads the CLI's own
 `~/.claude/sessions/<pid>.json` records, so a session that is killed outright
 cannot leave the island stuck on *Thinking*. When a turn has gone unanswered for
