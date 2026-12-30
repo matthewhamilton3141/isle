@@ -3017,7 +3017,7 @@ folder, and the edit's lines ("+12 −3") or how many edits. Last of three for 2
 A swipe (or ⌥← / ⌥→) past the last face goes to the first, and back. Prism's
 black round the camera reaches 5pt less, across and down.
 
-## Reply field freeze · second fix built (`fix/reply-freeze-handoff`), not yet confirmed by hand
+## Reply field freeze · fixed in 2.0.1
 
 Leaving the reply field froze the island for 3 seconds. 2.0.0 had the field
 let go of the keys before it was taken away, and it still froze, two of seven
@@ -3026,7 +3026,8 @@ out to give the keyboard back, no text field is in use by then, so macOS
 starts a text input session of its own and waits for an input method that now
 and then doesn't answer. The keys now go back first, with the field still in
 use, and it lets go after. The freeze needs the real keyboard, so
-`scripts/test-reply-toggle.sh` checks the order, not the freeze.
+`scripts/test-reply-toggle.sh` checks the order, not the freeze. Matthew tried
+it by hand (2026-12-29): twelve openings, no hang in the log.
 
 ## Mu · experiment (`feature/mu`)
 
