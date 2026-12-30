@@ -2,17 +2,20 @@
 //  reply-toggle-tests.swift
 //
 //  The reply field clicked open and clicked away from, over and over, at
-//  many speeds: the island goes on working, and the field always gives up
-//  the keys while it's still on the island. (Taken away with the keys in it,
-//  its text input session froze the main thread for three seconds.)
+//  many speeds: the island goes on working, and the panel always gives the
+//  keys back while the field is still there and still being typed in. (With
+//  no field in use, macOS starts a text input session of its own as the keys
+//  go, and now and then waits three seconds for it, the island frozen.)
 //
 //  The real controller and real clicks through the window, unseen. The
-//  window is key to AppKit only: the keyboard stays with whoever has it, so
-//  the freeze itself can't happen here; the order it came from can. Run with
+//  window only says it's key (`KeyStandIn`): the keyboard stays with whoever
+//  has it, so the freeze itself can't happen here; the order it came from
+//  can. Run with
 //  scripts/test-reply-toggle.sh.
 //
 
 import AppKit
+import ObjectiveC
 import SwiftUI
 
 @MainActor var passes = 0
@@ -22,9 +25,41 @@ import SwiftUI
 }
 @MainActor func spin(_ seconds: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
 
+/// Has the island's panel say it's key from `makeKey` until it's ordered out,
+/// as it would be with the keyboard, and notes at each of those handoffs
+/// whether a field was still being typed in.
+@MainActor enum KeyStandIn {
+    static var isKey = false
+    static var handoffs = 0, inUse = 0
+
+    static func install() {
+        let panel: AnyClass = NotchWindow.self
+        func replace(_ name: String, _ block: Any) {
+            let selector = NSSelectorFromString(name)
+            class_replaceMethod(panel, selector, imp_implementationWithBlock(block),
+                                method_getTypeEncoding(class_getInstanceMethod(panel, selector)!))
+        }
+        replace("isKeyWindow", { _ in MainActor.assumeIsolated { isKey } } as @convention(block) (NSWindow) -> Bool)
+        replace("makeKeyWindow", { _ in MainActor.assumeIsolated { isKey = true } } as @convention(block) (NSWindow) -> Void)
+        // AppKit's own: the panel's override is called directly, by Swift.
+        let selector = NSSelectorFromString("orderOut:")
+        let method = class_getInstanceMethod(class_getSuperclass(panel), selector)!
+        let out = unsafeBitCast(method_getImplementation(method), to: (@convention(c) (NSWindow, Selector, Any?) -> Void).self)
+        method_setImplementation(method, imp_implementationWithBlock({ window, sender in
+            MainActor.assumeIsolated {
+                guard window is NotchWindow else { return }
+                if isKey { handoffs += 1; if window.firstResponder is NSText { inUse += 1 } }
+                isKey = false
+            }
+            out(window, selector, sender)
+        } as @convention(block) (NSWindow, Any?) -> Void))
+    }
+}
+
 @main struct Main {
     @MainActor static func main() {
         NSApplication.shared.setActivationPolicy(.prohibited)
+        KeyStandIn.install()
         let settings = AppSettings(defaults: UserDefaults(suiteName: "isle.replytoggle")!)
         settings.mode = .both; settings.panelBackground = .prism
         let vm = NotchViewModel(settings: settings)
@@ -73,6 +108,7 @@ import SwiftUI
         // Straight after it's let go, before anything has been redrawn: is
         // the field still being typed in, and is it still there?
         var closes = 0, released = 0, there = 0
+        KeyStandIn.handoffs = 0; KeyStandIn.inUse = 0
         for (i, gap) in [0.4, 0.25, 0.15, 0.4, 0.08, 0.3].enumerated() {
             click(bar, hold: 0.02); spin(gap)
             let typedIn = window.firstResponder is NSText
@@ -88,6 +124,9 @@ import SwiftUI
         check(released == closes, "and gave them up before it was taken away", "\(released) of \(closes)")
         check(there == closes, "while it was still on the island", "\(there) of \(closes)")
 
+        check(KeyStandIn.handoffs >= closes && KeyStandIn.inUse >= closes,
+              "and the keys went back while it was still being typed in", "\(KeyStandIn.inUse) of \(KeyStandIn.handoffs)")
+
         let budget = Date(timeIntervalSinceNow: 14)
         var rounds = 0, broken: [String] = []
         let gaps = [0.0, 0.004, 0.01, 0.02, 0.035, 0.05, 0.08, 0.12, 0.18, 0.25]
@@ -96,7 +135,7 @@ import SwiftUI
             rounds += 1
             for _ in 0..<(1 + rounds % 5) { click(bar, hold: hold); spin(gap); click(away, hold: hold); spin(gap) }
             spin(0.6); vm.endCompose(); spin(0.3)
-            if window.allowsKey || !window.isVisible { broken.append("gap \(gap): key or gone") }
+            if window.allowsKey || KeyStandIn.isKey || !window.isVisible { broken.append("gap \(gap): key or gone") }
             click(bar, hold: 0.02); spin(0.4)
             if vm.composing != .reply || !(window.firstResponder is NSText) { broken.append("gap \(gap): no field") }
             click(away, hold: 0.02); spin(0.35)
